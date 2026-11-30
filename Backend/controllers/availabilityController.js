@@ -1,84 +1,72 @@
-
 const db = require("../config/db");
 
 const allowedDays = [
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday"
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
 ];
 
 // Resolve the technician profile belonging to the logged-in user.
 const getTechnicianProfile = (userId, callback) => {
-    const sql = `
+  const sql = `
         SELECT technician_id
         FROM technician_profiles
         WHERE user_id = ?
     `;
 
-    db.query(sql, [userId], (err, results) => {
-        if (err) {
-            return callback(err);
-        }
+  db.query(sql, [userId], (err, results) => {
+    if (err) {
+      return callback(err);
+    }
 
-        if (results.length === 0) {
-            return callback(null, null);
-        }
+    if (results.length === 0) {
+      return callback(null, null);
+    }
 
-        callback(null, results[0].technician_id);
-    });
+    callback(null, results[0].technician_id);
+  });
 };
 
 // Validate the submitted availability fields.
 const validateAvailability = (req, res) => {
-    const {
-        available_day,
-        available_from,
-        available_to
-    } = req.body;
+  const { available_day, available_from, available_to } = req.body;
 
-    if (!allowedDays.includes(available_day)) {
-        res.status(400).json({
-            message: "Select a valid day from Monday to Sunday."
-        });
-        return false;
-    }
+  if (!allowedDays.includes(available_day)) {
+    res.status(400).json({
+      message: "Select a valid day from Monday to Sunday.",
+    });
+    return false;
+  }
 
-    const timePattern = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+  const timePattern = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 
-    if (
-        !timePattern.test(available_from || "") ||
-        !timePattern.test(available_to || "")
-    ) {
-        res.status(400).json({
-            message: "Enter valid starting and ending times."
-        });
-        return false;
-    }
+  if (
+    !timePattern.test(available_from || "") ||
+    !timePattern.test(available_to || "")
+  ) {
+    res.status(400).json({
+      message: "Enter valid starting and ending times.",
+    });
+    return false;
+  }
 
-    if (available_from >= available_to) {
-        res.status(400).json({
-            message: "Ending time must be later than starting time."
-        });
-        return false;
-    }
+  if (available_from >= available_to) {
+    res.status(400).json({
+      message: "Ending time must be later than starting time.",
+    });
+    return false;
+  }
 
-    return true;
+  return true;
 };
 
 // Check for overlapping availability periods.
-const checkOverlap = (
-    technicianId,
-    day,
-    from,
-    to,
-    excludeId,
-    callback
-) => {
-    let sql = `
+const checkOverlap = (technicianId, day, from, to, excludeId, callback) => {
+  let sql = `
         SELECT availability_id
         FROM availability
         WHERE technician_id = ?
@@ -87,25 +75,20 @@ const checkOverlap = (
         AND available_to > ?
     `;
 
-    const params = [
-        technicianId,
-        day,
-        to,
-        from
-    ];
+  const params = [technicianId, day, to, from];
 
-    if (excludeId) {
-        sql += " AND availability_id != ?";
-        params.push(excludeId);
+  if (excludeId) {
+    sql += " AND availability_id != ?";
+    params.push(excludeId);
+  }
+
+  db.query(sql, params, (err, results) => {
+    if (err) {
+      return callback(err);
     }
 
-    db.query(sql, params, (err, results) => {
-        if (err) {
-            return callback(err);
-        }
-
-        callback(null, results.length > 0);
-    });
+    callback(null, results.length > 0);
+  });
 };
 
 // =====================================================
@@ -114,98 +97,89 @@ const checkOverlap = (
 // =====================================================
 
 exports.createAvailability = (req, res) => {
-    if (!validateAvailability(req, res)) {
-        return;
+  if (!validateAvailability(req, res)) {
+    return;
+  }
+
+  const { available_day, available_from, available_to } = req.body;
+
+  getTechnicianProfile(req.user.user_id, (err, technicianId) => {
+    if (err) {
+      console.error(err);
+
+      return res.status(500).json({
+        message: "Failed to find technician profile.",
+      });
     }
 
-    const {
+    if (!technicianId) {
+      return res.status(403).json({
+        message: "Only technicians can manage availability.",
+      });
+    }
+
+    checkOverlap(
+      technicianId,
+      available_day,
+      available_from,
+      available_to,
+      null,
+      (overlapErr, hasOverlap) => {
+        if (overlapErr) {
+          console.error(overlapErr);
+
+          return res.status(500).json({
+            message: "Failed to check existing availability.",
+          });
+        }
+
+        if (hasOverlap) {
+          return res.status(409).json({
+            message: "This time overlaps with an existing schedule.",
+          });
+        }
+
+        const sql = `
+    INSERT INTO availability (
+        availability_id,
+        technician_id,
         available_day,
         available_from,
         available_to
-    } = req.body;
+    )
+    VALUES (
+        NEXTVAL(availability_id_seq),
+        ?, ?, ?, ?
+    )
+`;
 
-    getTechnicianProfile(
-        req.user.user_id,
-        (err, technicianId) => {
-            if (err) {
-                console.error(err);
+        db.query(
+          sql,
+          [technicianId, available_day, available_from, available_to],
+          (insertErr, result) => {
+            if (insertErr) {
+              console.error(insertErr);
 
-                return res.status(500).json({
-                    message: "Failed to find technician profile."
-                });
+              return res.status(500).json({
+                message: "Failed to create availability.",
+              });
             }
 
-            if (!technicianId) {
-                return res.status(403).json({
-                    message: "Only technicians can manage availability."
-                });
-            }
-
-            checkOverlap(
-                technicianId,
+            return res.status(201).json({
+              message: "Availability created successfully.",
+              availability: {
+                availability_id: result.insertId,
+                technician_id: technicianId,
                 available_day,
                 available_from,
                 available_to,
-                null,
-                (overlapErr, hasOverlap) => {
-                    if (overlapErr) {
-                        console.error(overlapErr);
-
-                        return res.status(500).json({
-                            message: "Failed to check existing availability."
-                        });
-                    }
-
-                    if (hasOverlap) {
-                        return res.status(409).json({
-                            message:
-                                "This time overlaps with an existing schedule."
-                        });
-                    }
-
-                    const sql = `
-                        INSERT INTO availability (
-                            technician_id,
-                            available_day,
-                            available_from,
-                            available_to
-                        )
-                        VALUES (?, ?, ?, ?)
-                    `;
-
-                    db.query(
-                        sql,
-                        [
-                            technicianId,
-                            available_day,
-                            available_from,
-                            available_to
-                        ],
-                        (insertErr, result) => {
-                            if (insertErr) {
-                                console.error(insertErr);
-
-                                return res.status(500).json({
-                                    message: "Failed to create availability."
-                                });
-                            }
-
-                            return res.status(201).json({
-                                message: "Availability created successfully.",
-                                availability: {
-                                    availability_id: result.insertId,
-                                    technician_id: technicianId,
-                                    available_day,
-                                    available_from,
-                                    available_to
-                                }
-                            });
-                        }
-                    );
-                }
-            );
-        }
+              },
+            });
+          },
+        );
+      },
     );
+  });
 };
 
 // =====================================================
@@ -214,24 +188,22 @@ exports.createAvailability = (req, res) => {
 // =====================================================
 
 exports.getMyAvailability = (req, res) => {
-    getTechnicianProfile(
-        req.user.user_id,
-        (err, technicianId) => {
-            if (err) {
-                console.error(err);
+  getTechnicianProfile(req.user.user_id, (err, technicianId) => {
+    if (err) {
+      console.error(err);
 
-                return res.status(500).json({
-                    message: "Failed to find technician profile."
-                });
-            }
+      return res.status(500).json({
+        message: "Failed to find technician profile.",
+      });
+    }
 
-            if (!technicianId) {
-                return res.status(403).json({
-                    message: "Only technicians can view availability."
-                });
-            }
+    if (!technicianId) {
+      return res.status(403).json({
+        message: "Only technicians can view availability.",
+      });
+    }
 
-            const sql = `
+    const sql = `
                 SELECT
                     availability_id,
                     technician_id,
@@ -254,19 +226,18 @@ exports.getMyAvailability = (req, res) => {
                     available_from
             `;
 
-            db.query(sql, [technicianId], (queryErr, results) => {
-                if (queryErr) {
-                    console.error(queryErr);
+    db.query(sql, [technicianId], (queryErr, results) => {
+      if (queryErr) {
+        console.error(queryErr);
 
-                    return res.status(500).json({
-                        message: "Failed to fetch your availability."
-                    });
-                }
+        return res.status(500).json({
+          message: "Failed to fetch your availability.",
+        });
+      }
 
-                return res.status(200).json(results);
-            });
-        }
-    );
+      return res.status(200).json(results);
+    });
+  });
 };
 
 // =====================================================
@@ -277,9 +248,9 @@ exports.getMyAvailability = (req, res) => {
 // =====================================================
 
 exports.getTechnicianAvailability = (req, res) => {
-    const { technicianId } = req.params;
+  const { technicianId } = req.params;
 
-    const sql = `
+  const sql = `
         SELECT
             a.availability_id,
             a.technician_id,
@@ -307,17 +278,17 @@ exports.getTechnicianAvailability = (req, res) => {
             a.available_from
     `;
 
-    db.query(sql, [technicianId], (err, results) => {
-        if (err) {
-            console.error(err);
+  db.query(sql, [technicianId], (err, results) => {
+    if (err) {
+      console.error(err);
 
-            return res.status(500).json({
-                message: "Failed to fetch technician availability."
-            });
-        }
+      return res.status(500).json({
+        message: "Failed to fetch technician availability.",
+      });
+    }
 
-        return res.status(200).json(results);
-    });
+    return res.status(200).json(results);
+  });
 };
 
 // =====================================================
@@ -326,85 +297,73 @@ exports.getTechnicianAvailability = (req, res) => {
 // =====================================================
 
 exports.updateAvailability = (req, res) => {
-    if (!validateAvailability(req, res)) {
-        return;
+  if (!validateAvailability(req, res)) {
+    return;
+  }
+
+  const { availabilityId } = req.params;
+
+  const { available_day, available_from, available_to } = req.body;
+
+  getTechnicianProfile(req.user.user_id, (err, technicianId) => {
+    if (err) {
+      console.error(err);
+
+      return res.status(500).json({
+        message: "Failed to find technician profile.",
+      });
     }
 
-    const { availabilityId } = req.params;
+    if (!technicianId) {
+      return res.status(403).json({
+        message: "Only technicians can update availability.",
+      });
+    }
 
-    const {
-        available_day,
-        available_from,
-        available_to
-    } = req.body;
-
-    getTechnicianProfile(
-        req.user.user_id,
-        (err, technicianId) => {
-            if (err) {
-                console.error(err);
-
-                return res.status(500).json({
-                    message: "Failed to find technician profile."
-                });
-            }
-
-            if (!technicianId) {
-                return res.status(403).json({
-                    message: "Only technicians can update availability."
-                });
-            }
-
-            const findSql = `
+    const findSql = `
                 SELECT availability_id
                 FROM availability
                 WHERE availability_id = ?
                 AND technician_id = ?
             `;
 
-            db.query(
-                findSql,
-                [availabilityId, technicianId],
-                (findErr, results) => {
-                    if (findErr) {
-                        console.error(findErr);
+    db.query(findSql, [availabilityId, technicianId], (findErr, results) => {
+      if (findErr) {
+        console.error(findErr);
 
-                        return res.status(500).json({
-                            message: "Failed to find availability."
-                        });
-                    }
+        return res.status(500).json({
+          message: "Failed to find availability.",
+        });
+      }
 
-                    if (results.length === 0) {
-                        return res.status(404).json({
-                            message:
-                                "Availability not found or does not belong to you."
-                        });
-                    }
+      if (results.length === 0) {
+        return res.status(404).json({
+          message: "Availability not found or does not belong to you.",
+        });
+      }
 
-                    checkOverlap(
-                        technicianId,
-                        available_day,
-                        available_from,
-                        available_to,
-                        availabilityId,
-                        (overlapErr, hasOverlap) => {
-                            if (overlapErr) {
-                                console.error(overlapErr);
+      checkOverlap(
+        technicianId,
+        available_day,
+        available_from,
+        available_to,
+        availabilityId,
+        (overlapErr, hasOverlap) => {
+          if (overlapErr) {
+            console.error(overlapErr);
 
-                                return res.status(500).json({
-                                    message:
-                                        "Failed to check overlapping availability."
-                                });
-                            }
+            return res.status(500).json({
+              message: "Failed to check overlapping availability.",
+            });
+          }
 
-                            if (hasOverlap) {
-                                return res.status(409).json({
-                                    message:
-                                        "This time overlaps with an existing schedule."
-                                });
-                            }
+          if (hasOverlap) {
+            return res.status(409).json({
+              message: "This time overlaps with an existing schedule.",
+            });
+          }
 
-                            const updateSql = `
+          const updateSql = `
                                 UPDATE availability
                                 SET
                                     available_day = ?,
@@ -414,52 +373,46 @@ exports.updateAvailability = (req, res) => {
                                 AND technician_id = ?
                             `;
 
-                            db.query(
-                                updateSql,
-                                [
-                                    available_day,
-                                    available_from,
-                                    available_to,
-                                    availabilityId,
-                                    technicianId
-                                ],
-                                (updateErr, result) => {
-                                    if (updateErr) {
-                                        console.error(updateErr);
+          db.query(
+            updateSql,
+            [
+              available_day,
+              available_from,
+              available_to,
+              availabilityId,
+              technicianId,
+            ],
+            (updateErr, result) => {
+              if (updateErr) {
+                console.error(updateErr);
 
-                                        return res.status(500).json({
-                                            message:
-                                                "Failed to update availability."
-                                        });
-                                    }
+                return res.status(500).json({
+                  message: "Failed to update availability.",
+                });
+              }
 
-                                    if (result.affectedRows === 0) {
-                                        return res.status(404).json({
-                                            message:
-                                                "Availability was not updated."
-                                        });
-                                    }
+              if (result.affectedRows === 0) {
+                return res.status(404).json({
+                  message: "Availability was not updated.",
+                });
+              }
 
-                                    return res.status(200).json({
-                                        message:
-                                            "Availability updated successfully.",
-                                        availability: {
-                                            availability_id:
-                                                Number(availabilityId),
-                                            technician_id: technicianId,
-                                            available_day,
-                                            available_from,
-                                            available_to
-                                        }
-                                    });
-                                }
-                            );
-                        }
-                    );
-                }
-            );
-        }
-    );
+              return res.status(200).json({
+                message: "Availability updated successfully.",
+                availability: {
+                  availability_id: Number(availabilityId),
+                  technician_id: technicianId,
+                  available_day,
+                  available_from,
+                  available_to,
+                },
+              });
+            },
+          );
+        },
+      );
+    });
+  });
 };
 
 // =====================================================
@@ -468,56 +421,48 @@ exports.updateAvailability = (req, res) => {
 // =====================================================
 
 exports.deleteAvailability = (req, res) => {
-    const { availabilityId } = req.params;
+  const { availabilityId } = req.params;
 
-    getTechnicianProfile(
-        req.user.user_id,
-        (err, technicianId) => {
-            if (err) {
-                console.error(err);
+  getTechnicianProfile(req.user.user_id, (err, technicianId) => {
+    if (err) {
+      console.error(err);
 
-                return res.status(500).json({
-                    message: "Failed to find technician profile."
-                });
-            }
+      return res.status(500).json({
+        message: "Failed to find technician profile.",
+      });
+    }
 
-            if (!technicianId) {
-                return res.status(403).json({
-                    message: "Only technicians can delete availability."
-                });
-            }
+    if (!technicianId) {
+      return res.status(403).json({
+        message: "Only technicians can delete availability.",
+      });
+    }
 
-            const sql = `
+    const sql = `
                 DELETE FROM availability
                 WHERE availability_id = ?
                 AND technician_id = ?
             `;
 
-            db.query(
-                sql,
-                [availabilityId, technicianId],
-                (deleteErr, result) => {
-                    if (deleteErr) {
-                        console.error(deleteErr);
+    db.query(sql, [availabilityId, technicianId], (deleteErr, result) => {
+      if (deleteErr) {
+        console.error(deleteErr);
 
-                        return res.status(500).json({
-                            message: "Failed to delete availability."
-                        });
-                    }
+        return res.status(500).json({
+          message: "Failed to delete availability.",
+        });
+      }
 
-                    if (result.affectedRows === 0) {
-                        return res.status(404).json({
-                            message:
-                                "Availability not found or does not belong to you."
-                        });
-                    }
+      if (result.affectedRows === 0) {
+        return res.status(404).json({
+          message: "Availability not found or does not belong to you.",
+        });
+      }
 
-                    return res.status(200).json({
-                        message: "Availability deleted successfully.",
-                        availability_id: Number(availabilityId)
-                    });
-                }
-            );
-        }
-    );
+      return res.status(200).json({
+        message: "Availability deleted successfully.",
+        availability_id: Number(availabilityId),
+      });
+    });
+  });
 };
