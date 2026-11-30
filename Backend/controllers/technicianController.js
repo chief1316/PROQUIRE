@@ -63,7 +63,6 @@ exports.getAllTechnicians = (req, res) => {
 
       return res.status(500).json({
         message: "Error fetching technicians",
-        error: err,
       });
     }
 
@@ -78,27 +77,103 @@ exports.getAllTechnicians = (req, res) => {
       ORDER BY uploaded_at DESC
     `;
 
-    db.query(portfolioSql, (portfolioErr, portfolioItems) => {
+    db.query(portfolioSql, async (portfolioErr, portfolioItems) => {
       if (portfolioErr) {
         console.error("Error fetching technician portfolios:", portfolioErr);
 
         return res.status(500).json({
           message: "Error fetching technician portfolios",
-          error: portfolioErr,
         });
       }
 
-      const results = technicians.map((technician) => ({
-        ...technician,
-        average_rating: Number(technician.average_rating || 0),
-        review_count: Number(technician.review_count || 0),
-        portfolio: portfolioItems.filter(
-          (item) =>
-            Number(item.technician_id) === Number(technician.technician_id),
-        ),
-      }));
+      try {
+        const results = await Promise.all(
+          technicians.map(async (technician) => {
+            let profile_photo_url = null;
 
-      res.status(200).json(results);
+            // Preserve externally hosted image URLs.
+            if (
+              technician.profile_photo &&
+              /^https?:\/\//i.test(technician.profile_photo)
+            ) {
+              profile_photo_url = technician.profile_photo;
+            }
+
+            // Generate signed URLs for photos stored in Supabase.
+            else if (
+              technician.profile_photo &&
+              technician.profile_photo.startsWith("technicians/")
+            ) {
+              const { data, error } = await supabase.storage
+                .from(STORAGE_BUCKET)
+                .createSignedUrl(technician.profile_photo, 3600);
+
+              if (error) {
+                console.error(
+                  "Technician photo signed URL error:",
+                  error.message,
+                );
+              } else {
+                profile_photo_url = data.signedUrl;
+              }
+            }
+
+            return {
+              ...technician,
+              profile_photo_url,
+              average_rating: Number(technician.average_rating || 0),
+              review_count: Number(technician.review_count || 0),
+              portfolio: await Promise.all(
+                portfolioItems
+                  .filter(
+                    (item) =>
+                      Number(item.technician_id) ===
+                      Number(technician.technician_id),
+                  )
+                  .map(async (item) => {
+                    let image_url = null;
+
+                    if (
+                      item.image_path &&
+                      /^https?:\/\//i.test(item.image_path)
+                    ) {
+                      image_url = item.image_path;
+                    } else if (
+                      item.image_path &&
+                      !item.image_path.startsWith("uploads/")
+                    ) {
+                      const { data, error } = await supabase.storage
+                        .from(STORAGE_BUCKET)
+                        .createSignedUrl(item.image_path, 3600);
+
+                      if (error) {
+                        console.error(
+                          "Portfolio signed URL error:",
+                          error.message,
+                        );
+                      } else {
+                        image_url = data.signedUrl;
+                      }
+                    }
+
+                    return {
+                      ...item,
+                      image_url,
+                    };
+                  }),
+              ),
+            };
+          }),
+        );
+
+        return res.status(200).json(results);
+      } catch (error) {
+        console.error("Error preparing technician results:", error);
+
+        return res.status(500).json({
+          message: "Error preparing technician results.",
+        });
+      }
     });
   });
 };

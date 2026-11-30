@@ -1,5 +1,5 @@
-
 const db = require("../config/db");
+const supabase = require("../config/supabase");
 
 // =====================================================
 // CREATE CLIENT PROFILE
@@ -21,7 +21,7 @@ exports.createClientProfile = async (req, res) => {
       `SELECT client_id
        FROM client_profiles
        WHERE user_id = ?`,
-      [userId]
+      [userId],
     );
 
     if (existing.length > 0) {
@@ -33,7 +33,7 @@ exports.createClientProfile = async (req, res) => {
     const [result] = await db.promise().query(
       `INSERT INTO client_profiles (user_id, location)
        VALUES (?, ?)`,
-      [userId, location.trim()]
+      [userId, location.trim()],
     );
 
     return res.status(201).json({
@@ -52,7 +52,6 @@ exports.createClientProfile = async (req, res) => {
     });
   }
 };
-
 
 // =====================================================
 // GET MY CLIENT PROFILE
@@ -76,7 +75,7 @@ exports.getMyClientProfile = async (req, res) => {
        INNER JOIN users u
          ON cp.user_id = u.user_id
        WHERE cp.user_id = ?`,
-      [userId]
+      [userId],
     );
 
     if (profiles.length === 0) {
@@ -94,7 +93,6 @@ exports.getMyClientProfile = async (req, res) => {
     });
   }
 };
-
 
 // =====================================================
 // GET CLIENT PROFILE BY ID
@@ -118,7 +116,7 @@ exports.getClientProfileById = async (req, res) => {
        INNER JOIN users u
          ON cp.user_id = u.user_id
        WHERE cp.client_id = ?`,
-      [clientId]
+      [clientId],
     );
 
     if (profiles.length === 0) {
@@ -137,23 +135,16 @@ exports.getClientProfileById = async (req, res) => {
   }
 };
 
-
 // =====================================================
 // UPDATE OR COMPLETE CLIENT PROFILE
 // PATCH /api/clients/profile
 // =====================================================
 
-
 exports.updateClientProfile = async (req, res) => {
   try {
     const userId = req.user.user_id;
 
-    const {
-      full_name,
-      email,
-      phone,
-      location,
-    } = req.body;
+    const { full_name, email, phone, location } = req.body;
 
     // Validate required fields
     if (
@@ -163,8 +154,7 @@ exports.updateClientProfile = async (req, res) => {
       !location?.trim()
     ) {
       return res.status(400).json({
-        message:
-          "Please provide your name, email, phone, and location.",
+        message: "Please provide your name, email, phone, and location.",
       });
     }
 
@@ -172,20 +162,20 @@ exports.updateClientProfile = async (req, res) => {
     const cleanEmail = email.trim().toLowerCase();
     const rawPhone = phone.trim().replace(/[\s()-]/g, "");
 
-let cleanPhone;
+    let cleanPhone;
 
-if (/^0[17]\d{8}$/.test(rawPhone)) {
-  cleanPhone = `+254${rawPhone.slice(1)}`;
-} else if (/^254[17]\d{8}$/.test(rawPhone)) {
-  cleanPhone = `+${rawPhone}`;
-} else if (/^\+254[17]\d{8}$/.test(rawPhone)) {
-  cleanPhone = rawPhone;
-} else {
-  return res.status(400).json({
-    message:
-      "Enter a valid Kenyan phone number, e.g. 0712345678 or +254712345678.",
-  });
-}
+    if (/^0[17]\d{8}$/.test(rawPhone)) {
+      cleanPhone = `+254${rawPhone.slice(1)}`;
+    } else if (/^254[17]\d{8}$/.test(rawPhone)) {
+      cleanPhone = `+${rawPhone}`;
+    } else if (/^\+254[17]\d{8}$/.test(rawPhone)) {
+      cleanPhone = rawPhone;
+    } else {
+      return res.status(400).json({
+        message:
+          "Enter a valid Kenyan phone number, e.g. 0712345678 or +254712345678.",
+      });
+    }
     const cleanLocation = location.trim();
 
     // Validate email
@@ -199,8 +189,7 @@ if (/^0[17]\d{8}$/.test(rawPhone)) {
 
     if (cleanName.length > 100) {
       return res.status(400).json({
-        message:
-          "Full name must not exceed 100 characters.",
+        message: "Full name must not exceed 100 characters.",
       });
     }
 
@@ -212,15 +201,13 @@ if (/^0[17]\d{8}$/.test(rawPhone)) {
 
     if (cleanPhone.length > 30) {
       return res.status(400).json({
-        message:
-          "Phone number must not exceed 30 characters.",
+        message: "Phone number must not exceed 30 characters.",
       });
     }
 
     if (cleanLocation.length > 255) {
       return res.status(400).json({
-        message:
-          "Location must not exceed 255 characters.",
+        message: "Location must not exceed 255 characters.",
       });
     }
 
@@ -229,7 +216,7 @@ if (/^0[17]\d{8}$/.test(rawPhone)) {
       `SELECT user_id
        FROM users
        WHERE user_id = ?`,
-      [userId]
+      [userId],
     );
 
     if (users.length === 0) {
@@ -244,13 +231,12 @@ if (/^0[17]\d{8}$/.test(rawPhone)) {
        FROM users
        WHERE email = ?
        AND user_id != ?`,
-      [cleanEmail, userId]
+      [cleanEmail, userId],
     );
 
     if (existingUsers.length > 0) {
       return res.status(409).json({
-        message:
-          "This email address is already registered to another account.",
+        message: "This email address is already registered to another account.",
       });
     }
 
@@ -261,12 +247,7 @@ if (/^0[17]\d{8}$/.test(rawPhone)) {
            email = ?,
            phone = ?
        WHERE user_id = ?`,
-      [
-        cleanName,
-        cleanEmail,
-        cleanPhone,
-        userId,
-      ]
+      [cleanName, cleanEmail, cleanPhone, userId],
     );
 
     // Check whether the client profile exists
@@ -274,7 +255,7 @@ if (/^0[17]\d{8}$/.test(rawPhone)) {
       `SELECT client_id
        FROM client_profiles
        WHERE user_id = ?`,
-      [userId]
+      [userId],
     );
 
     // Create the profile if it does not exist.
@@ -284,21 +265,20 @@ if (/^0[17]\d{8}$/.test(rawPhone)) {
         `INSERT INTO client_profiles
          (user_id, location)
          VALUES (?, ?)`,
-        [userId, cleanLocation]
+        [userId, cleanLocation],
       );
     } else {
       await db.promise().query(
         `UPDATE client_profiles
          SET location = ?
          WHERE user_id = ?`,
-        [cleanLocation, userId]
+        [cleanLocation, userId],
       );
     }
 
     // Get the updated profile
-    const [updatedProfiles] =
-      await db.promise().query(
-        `SELECT
+    const [updatedProfiles] = await db.promise().query(
+      `SELECT
             cp.client_id,
             cp.user_id,
             u.full_name,
@@ -309,25 +289,19 @@ if (/^0[17]\d{8}$/.test(rawPhone)) {
          INNER JOIN users u
            ON cp.user_id = u.user_id
          WHERE cp.user_id = ?`,
-        [userId]
-      );
+      [userId],
+    );
 
     return res.status(200).json({
-      message:
-        "Your client profile has been saved successfully.",
+      message: "Your client profile has been saved successfully.",
       profile: updatedProfiles[0],
     });
-
   } catch (error) {
-    console.error(
-      "Save client profile error:",
-      error
-    );
+    console.error("Save client profile error:", error);
 
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
-        message:
-          "This email address is already registered.",
+        message: "This email address is already registered.",
       });
     }
 
@@ -352,13 +326,54 @@ exports.updateClientProfilePhoto = async (req, res) => {
       });
     }
 
-    const photoPath = `profile_photos/${req.file.filename}`;
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
 
+    if (!allowedTypes.includes(req.file.mimetype)) {
+      return res.status(400).json({
+        message: "Only JPG, PNG and WEBP images are allowed.",
+      });
+    }
+
+    const extensionMap = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+    };
+
+    const extension = extensionMap[req.file.mimetype];
+
+    const filePath = `clients/${userId}/profile-${Date.now()}.${extension}`;
+
+    // Upload image to Supabase Storage
+    const { error: uploadError } = await supabase.storage
+      .from("proquire-public")
+      .upload(filePath, req.file.buffer, {
+        contentType: req.file.mimetype,
+        cacheControl: "3600",
+        upsert: false,
+      });
+
+    if (uploadError) {
+      console.error("Supabase profile photo upload error:", uploadError);
+
+      return res.status(500).json({
+        message: "Unable to upload profile picture.",
+      });
+    }
+
+    // Get public image URL
+    const { data } = supabase.storage
+      .from("proquire-public")
+      .getPublicUrl(filePath);
+
+    const photoUrl = data.publicUrl;
+
+    // Save the URL in the database
     const [result] = await db.promise().query(
       `UPDATE users
        SET profile_photo = ?
        WHERE user_id = ?`,
-      [photoPath, userId]
+      [photoUrl, userId],
     );
 
     if (result.affectedRows === 0) {
@@ -369,7 +384,7 @@ exports.updateClientProfilePhoto = async (req, res) => {
 
     return res.status(200).json({
       message: "Profile picture updated successfully.",
-      profile_photo: photoPath,
+      profile_photo: photoUrl,
     });
   } catch (error) {
     console.error("Profile photo update error:", error);
@@ -379,7 +394,6 @@ exports.updateClientProfilePhoto = async (req, res) => {
     });
   }
 };
-
 
 // =====================================================
 // DELETE CLIENT PROFILE
@@ -394,7 +408,7 @@ exports.deleteClientProfile = async (req, res) => {
       `SELECT client_id
        FROM client_profiles
        WHERE user_id = ?`,
-      [userId]
+      [userId],
     );
 
     if (profiles.length === 0) {
@@ -406,14 +420,13 @@ exports.deleteClientProfile = async (req, res) => {
     await db.promise().query(
       `DELETE FROM client_profiles
        WHERE user_id = ?`,
-      [userId]
+      [userId],
     );
 
     return res.status(200).json({
       message: "Client profile deleted successfully.",
       client_id: profiles[0].client_id,
     });
-
   } catch (error) {
     console.error("Delete client profile error:", error);
 

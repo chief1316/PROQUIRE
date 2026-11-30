@@ -77,7 +77,7 @@ function ClientSettings() {
 
     const fetchProfile = async () => {
       try {
-        const response = await api.get(`/my-profile`, authConfig);
+        const response = await api.get(`/clients/my-profile`, authConfig);
 
         const data = response.data.profile || response.data;
 
@@ -168,7 +168,7 @@ function ClientSettings() {
 
     try {
       const response = await api.patch(
-        `/profile`,
+        `/clients/profile`,
         {
           ...profile,
           phone: normalizedPhone,
@@ -239,7 +239,7 @@ function ClientSettings() {
     setMessage("");
 
     try {
-      const response = await api.post(`/profile/photo`, formData, {
+      const response = await api.post(`/clients/profile/photo`, formData, {
         headers: {
           Authorization: `Bearer ${token}`,
         },

@@ -32,6 +32,21 @@ function TechnicianPortfolio() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  useEffect(() => {
+    if (!image) {
+      setPreview(null);
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(image);
+
+    setPreview(previewUrl);
+
+    return () => {
+      URL.revokeObjectURL(previewUrl);
+    };
+  }, [image]);
+
   /* =========================================================
      LOAD TECHNICIAN PROFILE + PORTFOLIO
   ========================================================= */
@@ -108,8 +123,6 @@ function TechnicianPortfolio() {
     }
 
     setImage(selectedFile);
-
-    setPreview(URL.createObjectURL(selectedFile));
   };
 
   /* =========================================================
@@ -511,9 +524,10 @@ function TechnicianPortfolio() {
                 {item.image_path ? (
                   <img
                     src={
-                      item.image_path.startsWith("http")
+                      item.image_url ||
+                      (item.image_path?.startsWith("http")
                         ? item.image_path
-                        : `https://proquire.onrender.com/${item.image_path.replace(/^\/+/, "")}`
+                        : null)
                     }
                     alt={item.title}
                     onError={(e) => {

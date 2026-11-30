@@ -3,36 +3,25 @@ const path = require("path");
 
 const portfolioModel = require("../models/portfolioModel");
 
+const supabase = require("../config/supabase");
+
+const STORAGE_BUCKET = "proquire-private";
+
 /* =========================================================
    CREATE PORTFOLIO ITEM
 ========================================================= */
 
 exports.createPortfolio = async (req, res) => {
-  try {
-    /*
-     * Portfolio creation is for technicians only.
-     */
+  let uploadedImagePath = null;
 
+  try {
     if (req.user.role !== "technician") {
       return res.status(403).json({
         message: "Only technician accounts can manage portfolios.",
       });
     }
 
-    /*
-     * Get the authenticated user's ID.
-     */
-
     const userId = req.user.user_id;
-
-    /*
-     * IMPORTANT:
-     *
-     * user_id and technician_id are different IDs.
-     *
-     * Find the real technician_id belonging
-     * to this authenticated user.
-     */
 
     const technician = await portfolioModel.getTechnicianIdByUser(userId);
 
@@ -43,7 +32,6 @@ exports.createPortfolio = async (req, res) => {
     }
 
     const technician_id = technician.technician_id;
-
     const { title, project_description } = req.body;
 
     if (!title || !title.trim()) {
@@ -52,9 +40,28 @@ exports.createPortfolio = async (req, res) => {
       });
     }
 
-    const image_path = req.file
-      ? `/uploads/portfolios/${req.file.filename}`
-      : null;
+    let image_path = null;
+
+    if (req.file) {
+      const extension = path.extname(req.file.originalname).toLowerCase();
+
+      const filename = `${Date.now()}-${Math.round(Math.random() * 1e9)}${extension}`;
+
+      uploadedImagePath = `portfolios/${filename}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from(STORAGE_BUCKET)
+        .upload(uploadedImagePath, req.file.buffer, {
+          contentType: req.file.mimetype,
+          upsert: false,
+        });
+
+      if (uploadError) {
+        throw uploadError;
+      }
+
+      image_path = uploadedImagePath;
+    }
 
     const result = await portfolioModel.createPortfolio(
       technician_id,
@@ -65,16 +72,25 @@ exports.createPortfolio = async (req, res) => {
 
     return res.status(201).json({
       message: "Portfolio item created",
-
       portfolioId: result.insertId,
     });
   } catch (error) {
-    console.log("Portfolio creation error:", error);
+    console.error("Portfolio creation error:", error);
+
+    // Remove uploaded image if database insertion fails.
+    if (uploadedImagePath) {
+      const { error: deleteError } = await supabase.storage
+        .from(STORAGE_BUCKET)
+        .remove([uploadedImagePath]);
+
+      if (deleteError) {
+        console.error("Supabase cleanup error:", deleteError.message);
+      }
+    }
 
     return res.status(500).json({
       message: "Error creating portfolio",
-
-      error,
+      error: error.message,
     });
   }
 };
@@ -89,13 +105,39 @@ exports.getPortfolioByTechnician = async (req, res) => {
 
     const result = await portfolioModel.getPortfolioByTechnician(technicianId);
 
-    return res.status(200).json(result);
+    const portfolioWithUrls = await Promise.all(
+      result.map(async (item) => {
+        let image_url = null;
+
+        if (item.image_path && /^https?:\/\//i.test(item.image_path)) {
+          image_url = item.image_path;
+        } else if (item.image_path && !/^\/?uploads\//i.test(item.image_path)) {
+          const storagePath = item.image_path.replace(/^\/+/, "");
+
+          const { data, error } = await supabase.storage
+            .from(STORAGE_BUCKET)
+            .createSignedUrl(storagePath, 3600);
+
+          if (error) {
+            console.error("Portfolio signed URL error:", error.message);
+          } else {
+            image_url = data.signedUrl;
+          }
+        }
+
+        return {
+          ...item,
+          image_url,
+        };
+      }),
+    );
+
+    return res.status(200).json(portfolioWithUrls);
   } catch (error) {
     console.log("Portfolio fetch error:", error);
 
     return res.status(500).json({
       message: "Error fetching portfolio",
-
       error,
     });
   }
@@ -107,10 +149,6 @@ exports.getPortfolioByTechnician = async (req, res) => {
 
 exports.deletePortfolio = async (req, res) => {
   try {
-    /*
-     * Only technicians can delete portfolio items.
-     */
-
     if (req.user.role !== "technician") {
       return res.status(403).json({
         message: "Only technician accounts can manage portfolios.",
@@ -119,33 +157,16 @@ exports.deletePortfolio = async (req, res) => {
 
     const portfolioId = Number(req.params.portfolioId);
 
-    /*
-     * Validate portfolio ID.
-     */
-
     if (!Number.isInteger(portfolioId) || portfolioId <= 0) {
       return res.status(400).json({
         message: "Invalid portfolio ID.",
       });
     }
 
-    /*
-     * The model verifies ownership using:
-     *
-     * portfolio_id
-     * +
-     * authenticated user_id
-     */
-
     const result = await portfolioModel.deletePortfolio(
       portfolioId,
       req.user.user_id,
     );
-
-    /*
-     * Item either does not exist or does not
-     * belong to the authenticated technician.
-     */
 
     if (!result) {
       return res.status(404).json({
@@ -154,38 +175,52 @@ exports.deletePortfolio = async (req, res) => {
       });
     }
 
-    /*
-     * Remove the uploaded image from the server.
-     */
-
     if (result.imagePath) {
-      const filename = path.basename(result.imagePath);
+      const imagePath = result.imagePath;
 
-      const imageFilePath = path.join(
-        __dirname,
-        "..",
-        "uploads",
-        "portfolios",
-        filename,
-      );
+      // New images stored in Supabase.
+      if (imagePath.startsWith("portfolios/")) {
+        const { error } = await supabase.storage
+          .from(STORAGE_BUCKET)
+          .remove([imagePath]);
 
-      fs.unlink(imageFilePath, (err) => {
-        if (err && err.code !== "ENOENT") {
-          console.error("Error deleting portfolio image:", err);
+        if (error) {
+          console.error(
+            "Supabase portfolio image deletion error:",
+            error.message,
+          );
         }
-      });
+      }
+
+      // Legacy images stored locally.
+      else if (/^\/?uploads\/portfolios\//i.test(imagePath)) {
+        const filename = path.basename(imagePath);
+
+        const imageFilePath = path.join(
+          __dirname,
+          "..",
+          "uploads",
+          "portfolios",
+          filename,
+        );
+
+        fs.unlink(imageFilePath, (err) => {
+          if (err && err.code !== "ENOENT") {
+            console.error("Legacy portfolio image deletion error:", err);
+          }
+        });
+      }
     }
 
     return res.status(200).json({
       message: "Portfolio item deleted successfully.",
     });
   } catch (error) {
-    console.log("Portfolio deletion error:", error);
+    console.error("Portfolio deletion error:", error);
 
     return res.status(500).json({
       message: "Error deleting portfolio item",
-
-      error,
+      error: error.message,
     });
   }
 };

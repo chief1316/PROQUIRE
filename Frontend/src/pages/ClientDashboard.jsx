@@ -1249,12 +1249,16 @@ function ClientDashboard() {
                     >
                       <div className="client-card-top">
                         <div className="client-technician-avatar">
-                          {technician.profile_photo ? (
+                          {technician.profile_photo_url ||
+                          technician.profile_photo ? (
                             <img
-                              src={getImageUrl(
-                                technician.profile_photo,
-                                "profile_photos",
-                              )}
+                              src={
+                                technician.profile_photo_url ||
+                                getImageUrl(
+                                  technician.profile_photo,
+                                  "profile_photos",
+                                )
+                              }
                               alt={technician.full_name}
                             />
                           ) : (
@@ -1299,7 +1303,10 @@ function ClientDashboard() {
                             {technician.portfolio.slice(0, 3).map((item) => (
                               <img
                                 key={item.portfolio_id}
-                                src={getImageUrl(item.image_path, "portfolios")}
+                                src={
+                                  item.image_url ||
+                                  getImageUrl(item.image_path, "portfolios")
+                                }
                                 alt={item.title}
                                 title={item.title}
                               />
@@ -2140,9 +2147,13 @@ function ClientDashboard() {
               <div className="client-profile-summary">
                 <div className="client-profile-large-avatar">
                   {profileToView.type === "technician" &&
-                  profileToView.data.profile_photo ? (
+                  (profileToView.data.profile_photo_url ||
+                    profileToView.data.profile_photo) ? (
                     <img
-                      src={getImageUrl(profileToView.data.profile_photo)}
+                      src={
+                        profileToView.data.profile_photo_url ||
+                        getImageUrl(profileToView.data.profile_photo)
+                      }
                       alt={profileToView.data.full_name || "Technician"}
                     />
                   ) : (
@@ -2244,7 +2255,9 @@ function ClientDashboard() {
                         <article key={item.portfolio_id || index}>
                           {item.image_path && (
                             <img
-                              src={getImageUrl(item.image_path)}
+                              src={
+                                item.image_url || getImageUrl(item.image_path)
+                              }
                               alt={item.title || "Project"}
                             />
                           )}

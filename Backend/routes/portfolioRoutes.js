@@ -1,53 +1,38 @@
-const express =
-    require("express");
+const express = require("express");
 
-const router =
-    express.Router();
+const router = express.Router();
 
+const portfolioController = require("../controllers/portfolioController");
 
-const portfolioController =
-    require("../controllers/portfolioController");
+const verifyToken = require("../middleware/authMiddleware");
 
-
-const verifyToken =
-    require("../middleware/authMiddleware");
-
-
-const upload =
-    require("../middleware/uploadMiddleware");
-
+const upload = require("../middleware/uploadMiddleware");
 
 /* =========================================================
    CREATE PORTFOLIO
 ========================================================= */
 
 router.post(
-    "/",
-    verifyToken,
-    upload.single("image"),
-    portfolioController.createPortfolio
+  "/",
+  verifyToken,
+  upload.uploadMemory.single("image"),
+  portfolioController.createPortfolio,
 );
-
 
 /* =========================================================
    DELETE PORTFOLIO
 ========================================================= */
 
 router.delete(
-    "/:portfolioId",
-    verifyToken,
-    portfolioController.deletePortfolio
+  "/:portfolioId",
+  verifyToken,
+  portfolioController.deletePortfolio,
 );
-
 
 /* =========================================================
    GET PORTFOLIO
 ========================================================= */
 
-router.get(
-    "/:technicianId",
-    portfolioController.getPortfolioByTechnician
-);
-
+router.get("/:technicianId", portfolioController.getPortfolioByTechnician);
 
 module.exports = router;

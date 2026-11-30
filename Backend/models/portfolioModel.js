@@ -1,18 +1,12 @@
 const db = require("../config/db");
 
-
 /* =========================================================
    GET TECHNICIAN ID FROM USER ID
 ========================================================= */
 
-exports.getTechnicianIdByUser = (
-    userId
-) => {
-
-    return new Promise(
-        (resolve, reject) => {
-
-            const sql = `
+exports.getTechnicianIdByUser = (userId) => {
+  return new Promise((resolve, reject) => {
+    const sql = `
                 SELECT
                     technician_id
                 FROM technician_profiles
@@ -20,94 +14,63 @@ exports.getTechnicianIdByUser = (
                 LIMIT 1
             `;
 
-            db.query(
-                sql,
-                [userId],
-                (err, results) => {
-
-                    if (err) {
-                        reject(err);
-                    }
-
-                    else {
-                        resolve(
-                            results[0] || null
-                        );
-                    }
-
-                }
-            );
-
-        }
-    );
-
+    db.query(sql, [userId], (err, results) => {
+      if (err) {
+        reject(err);
+      } else {
+        resolve(results[0] || null);
+      }
+    });
+  });
 };
-
 
 /* =========================================================
    CREATE PORTFOLIO ITEM
 ========================================================= */
 
 exports.createPortfolio = (
-    technician_id,
-    title,
-    image_path,
-    project_description
+  technician_id,
+  title,
+  image_path,
+  project_description,
 ) => {
+  return new Promise((resolve, reject) => {
+    const sql = `
+            INSERT INTO technician_portfolio
+            (
+                portfolio_id,
+                technician_id,
+                title,
+                image_path,
+                project_description
+            )
+            VALUES (
+                NEXTVAL(technician_portfolio_id_seq),
+                ?, ?, ?, ?
+            )
+        `;
 
-    return new Promise(
-        (resolve, reject) => {
-
-            const sql = `
-                INSERT INTO technician_portfolio
-                (
-                    technician_id,
-                    title,
-                    image_path,
-                    project_description
-                )
-                VALUES (?, ?, ?, ?)
-            `;
-
-            db.query(
-                sql,
-                [
-                    technician_id,
-                    title,
-                    image_path,
-                    project_description
-                ],
-                (err, result) => {
-
-                    if (err) {
-                        reject(err);
-                    }
-
-                    else {
-                        resolve(result);
-                    }
-
-                }
-            );
-
+    db.query(
+      sql,
+      [technician_id, title, image_path, project_description],
+      (err, result) => {
+        if (err) {
+          reject(err);
+        } else {
+          resolve(result);
         }
+      },
     );
-
+  });
 };
-
 
 /* =========================================================
    GET PORTFOLIO BY TECHNICIAN
 ========================================================= */
 
-exports.getPortfolioByTechnician = (
-    technicianId
-) => {
-
-    return new Promise(
-        (resolve, reject) => {
-
-            const sql = `
+exports.getPortfolioByTechnician = (technicianId) => {
+  return new Promise((resolve, reject) => {
+    const sql = `
                 SELECT
                     portfolio_id,
                     title,
@@ -119,47 +82,29 @@ exports.getPortfolioByTechnician = (
                 ORDER BY uploaded_at DESC
             `;
 
-            db.query(
-                sql,
-                [technicianId],
-                (err, results) => {
-
-                    if (err) {
-                        reject(err);
-                    }
-
-                    else {
-                        resolve(results);
-                    }
-
-                }
-            );
-
-        }
-    );
-
+    db.query(sql, [technicianId], (err, results) => {
+      if (err) {
+        reject(err);
+      } else {
+        resolve(results);
+      }
+    });
+  });
 };
-
 
 /* =========================================================
    DELETE PORTFOLIO ITEM
    Only the technician who owns the item can delete it.
 ========================================================= */
 
-exports.deletePortfolio = (
-    portfolioId,
-    userId
-) => {
+exports.deletePortfolio = (portfolioId, userId) => {
+  return new Promise((resolve, reject) => {
+    /*
+     * First find the portfolio item and verify
+     * that it belongs to the authenticated user.
+     */
 
-    return new Promise(
-        (resolve, reject) => {
-
-            /*
-             * First find the portfolio item and verify
-             * that it belongs to the authenticated user.
-             */
-
-            const findSql = `
+    const findSql = `
                 SELECT
                     p.image_path
                 FROM technician_portfolio p
@@ -172,46 +117,30 @@ exports.deletePortfolio = (
                 LIMIT 1
             `;
 
-            db.query(
-                findSql,
-                [
-                    portfolioId,
-                    userId
-                ],
-                (err, results) => {
+    db.query(findSql, [portfolioId, userId], (err, results) => {
+      if (err) {
+        reject(err);
+        return;
+      }
 
-                    if (err) {
-                        reject(err);
-                        return;
-                    }
+      /*
+       * Portfolio item does not belong
+       * to this user.
+       */
 
+      if (!results || results.length === 0) {
+        resolve(null);
+        return;
+      }
 
-                    /*
-                     * Portfolio item does not belong
-                     * to this user.
-                     */
+      const imagePath = results[0].image_path;
 
-                    if (
-                        !results ||
-                        results.length === 0
-                    ) {
+      /*
+       * Delete only the portfolio record
+       * belonging to this authenticated user.
+       */
 
-                        resolve(null);
-                        return;
-
-                    }
-
-
-                    const imagePath =
-                        results[0].image_path;
-
-
-                    /*
-                     * Delete only the portfolio record
-                     * belonging to this authenticated user.
-                     */
-
-                    const deleteSql = `
+      const deleteSql = `
                         DELETE p
                         FROM technician_portfolio p
                         INNER JOIN technician_profiles tp
@@ -222,33 +151,17 @@ exports.deletePortfolio = (
                             AND tp.user_id = ?
                     `;
 
-                    db.query(
-                        deleteSql,
-                        [
-                            portfolioId,
-                            userId
-                        ],
-                        (deleteErr, result) => {
-
-                            if (deleteErr) {
-                                reject(deleteErr);
-                                return;
-                            }
-
-
-                            resolve({
-                                imagePath,
-                                affectedRows:
-                                    result.affectedRows
-                            });
-
-                        }
-                    );
-
-                }
-            );
-
+      db.query(deleteSql, [portfolioId, userId], (deleteErr, result) => {
+        if (deleteErr) {
+          reject(deleteErr);
+          return;
         }
-    );
 
+        resolve({
+          imagePath,
+          affectedRows: result.affectedRows,
+        });
+      });
+    });
+  });
 };
