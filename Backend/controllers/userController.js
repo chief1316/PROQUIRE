@@ -202,16 +202,18 @@ exports.forgotPassword = async (req, res) => {
     /*
      * Store the hashed token.
      */
+
     await db.promise().query(
       `
-                INSERT INTO password_reset_tokens
-                (
-                    user_id,
-                    token_hash,
-                    expires_at
-                )
-                VALUES (?, ?, ?)
-            `,
+      INSERT INTO password_reset_tokens
+      (
+          reset_id,
+          user_id,
+          token_hash,
+          expires_at
+      )
+      VALUES (NEXTVAL(password_reset_id_seq), ?, ?, ?)
+  `,
       [user.user_id, tokenHash, expiresAt],
     );
 
