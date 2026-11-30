@@ -3,6 +3,19 @@ const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const transporter = require("../config/email");
 
+const escapeHtml = (value) =>
+  String(value || "there").replace(
+    /[&<>"']/g,
+    (char) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[char],
+  );
+
 exports.getCurrentUser = (req, res) => {
   const userId = req.user.user_id;
 
@@ -222,18 +235,20 @@ exports.forgotPassword = async (req, res) => {
      */
     const resetUrl = `${process.env.FRONTEND_URL}/reset-password/${resetToken}`;
 
+    const safeName = escapeHtml(user.full_name);
+
     /*
      * Send password reset email.
      */
     await transporter.sendMail({
-      from: `"ProQuire" <${process.env.EMAIL_USER}>`,
+      from: `"ProQuire" <${process.env.BREVO_SENDER_EMAIL}>`,
 
       to: user.email,
 
       subject: "Reset your ProQuire password",
 
       text: `
-Hello ${user.full_name || "there"},
+Hello ${safeName},
 
 We received a request to reset your ProQuire password.
 

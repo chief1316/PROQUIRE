@@ -101,16 +101,17 @@ exports.register = async (req, res) => {
         // ------------------------------------------
         // Send ProQuire welcome email
         // ------------------------------------------
-        try {
-          await transporter.sendMail({
-            from: `"ProQuire" <${process.env.EMAIL_USER}>`,
 
+        try {
+          const safeName = escapeHtml(full_name);
+
+          await transporter.sendMail({
             to: email,
 
             subject: "Welcome to ProQuire!",
 
             text: `
-Hello ${full_name},
+Hello ${full_name || "there"},
 
 Welcome to ProQuire!
 
@@ -122,38 +123,34 @@ Thank you for choosing ProQuire!
 
 Best regards,
 The ProQuire Team
-                `,
+    `,
 
             html: `
-                    <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px; margin: 0 auto;">
+      <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px; margin: 0 auto;">
 
-                        <h2 style="color: #4f46e5;">
-                            Welcome to ProQuire!
-                        </h2>
+        <h2 style="color: #4f46e5;">
+          Welcome to ProQuire!
+        </h2>
 
-                        <p>Hello ${full_name},</p>
+        <p>Hello ${safeName},</p>
 
-                        <p>
-                            Your account has been successfully created.
-                        </p>
+        <p>Your account has been successfully created.</p>
 
-                        <p>
-                            We are excited to have you join ProQuire!
-                            Our platform connects clients with skilled
-                            technicians and trusted service providers.
-                        </p>
+        <p>
+          We are excited to have you join ProQuire!
+          Our platform connects clients with skilled
+          technicians and trusted service providers.
+        </p>
 
-                        <p>
-                            Thank you for choosing ProQuire.
-                        </p>
+        <p>Thank you for choosing ProQuire.</p>
 
-                        <p>
-                            Best regards,<br/>
-                            <strong>The ProQuire Team</strong>
-                        </p>
+        <p>
+          Best regards,<br/>
+          <strong>The ProQuire Team</strong>
+        </p>
 
-                    </div>
-                `,
+      </div>
+    `,
           });
 
           console.log("Welcome email sent successfully to:", email);
