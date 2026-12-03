@@ -31,8 +31,9 @@ exports.createClientProfile = async (req, res) => {
     }
 
     const [result] = await db.promise().query(
-      `INSERT INTO client_profiles (user_id, location)
-       VALUES (?, ?)`,
+      `INSERT INTO client_profiles
+       (client_id, user_id, location)
+       VALUES (NEXTVAL(client_profiles_id_seq), ?, ?)`,
       [userId, location.trim()],
     );
 
@@ -263,15 +264,15 @@ exports.updateClientProfile = async (req, res) => {
     if (profiles.length === 0) {
       await db.promise().query(
         `INSERT INTO client_profiles
-         (user_id, location)
-         VALUES (?, ?)`,
+     (client_id, user_id, location)
+     VALUES (NEXTVAL(client_profiles_id_seq), ?, ?)`,
         [userId, cleanLocation],
       );
     } else {
       await db.promise().query(
         `UPDATE client_profiles
-         SET location = ?
-         WHERE user_id = ?`,
+     SET location = ?
+     WHERE user_id = ?`,
         [cleanLocation, userId],
       );
     }

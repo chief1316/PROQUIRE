@@ -39,6 +39,7 @@ function AgencyProfileSetup() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
+  const [logoPreview, setLogoPreview] = useState(null);
 
   const counties = [
     "Baringo",
@@ -155,11 +156,10 @@ function AgencyProfileSetup() {
   const handleLogoChange = (event) => {
     const file = event.target.files[0];
 
-    if (!file) {
-      return;
-    }
+    if (!file) return;
 
     setLogoFile(file);
+    setLogoPreview(URL.createObjectURL(file));
   };
 
   const handleDocumentUpload = async () => {
@@ -336,7 +336,7 @@ function AgencyProfileSetup() {
         </Link>
 
         <div className="agency-profile-logo">
-          <img src={logo} alt="ProQuire Logo" />
+          <img src={logoPreview || existingLogo || logo} alt="Agency Logo" />
         </div>
 
         <div className="agency-profile-heading">

@@ -87,7 +87,7 @@ function AgencySettings() {
       }
 
       try {
-        const response = await api.get(`/me`, {
+        const response = await api.get(`/users/me`, {
           headers: {
             Authorization: `Bearer ${token}`,
           },
@@ -135,14 +135,14 @@ function AgencySettings() {
       formData.append("full_name", fullName.trim());
       formData.append("phone", phone.trim());
 
-      await api.put(`/me`, formData, {
+      await api.put(`/users/me`, formData, {
         headers: {
           ...authConfig().headers,
           "Content-Type": "multipart/form-data",
         },
       });
 
-      const response = await api.get(`/me`, authConfig());
+      const response = await api.get(`/users/me`, authConfig());
 
       setUser(response.data);
       setFullName(response.data.full_name || "");
@@ -184,7 +184,7 @@ function AgencySettings() {
 
     try {
       const response = await api.put(
-        "/change-password",
+        "/users/change-password",
         {
           current_password: currentPassword,
           new_password: newPassword,

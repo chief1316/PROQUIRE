@@ -1,4 +1,3 @@
-
 .client-settings-page {
   min-height: 100vh;
   background: #f5f7fb;
@@ -232,7 +231,9 @@
   color: #111827;
   font: inherit;
   font-size: 14px;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .settings-field input:focus {
@@ -267,7 +268,9 @@
   text-align: center;
   text-decoration: none;
   cursor: pointer;
-  transition: background 0.2s, border-color 0.2s;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
 }
 
 .settings-button:disabled {
@@ -406,4 +409,41 @@
     align-items: flex-start;
     flex-direction: column;
   }
+}
+
+.agency-avatar {
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.agency-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 5px;
+  border-radius: inherit;
+}
+
+.agency-avatar-fallback {
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+.client-profile-large-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 8px;
+  border-radius: inherit;
+}
+
+.client-agency-logo-fallback {
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
 }

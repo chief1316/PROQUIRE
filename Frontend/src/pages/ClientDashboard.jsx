@@ -1353,8 +1353,25 @@ function ClientDashboard() {
                       key={`agency-${agency.agency_id}`}
                     >
                       <div className="client-card-top">
-                        <div className="client-technician-avatar">
-                          <ShieldCheck size={27} />
+                        <div className="client-technician-avatar agency-avatar">
+                          {agency.logo && (
+                            <img
+                              src={agency.logo}
+                              alt={`${agency.company_name || "Agency"} logo`}
+                              onError={(e) => {
+                                e.currentTarget.style.display = "none";
+                                e.currentTarget.nextElementSibling.style.display =
+                                  "flex";
+                              }}
+                            />
+                          )}
+
+                          <div
+                            className="agency-avatar-fallback"
+                            style={{ display: agency.logo ? "none" : "flex" }}
+                          >
+                            <ShieldCheck size={27} />
+                          </div>
                         </div>
 
                         <div className="client-verified">
@@ -2156,6 +2173,26 @@ function ClientDashboard() {
                       }
                       alt={profileToView.data.full_name || "Technician"}
                     />
+                  ) : profileToView.type === "agency" &&
+                    profileToView.data.logo ? (
+                    <>
+                      <img
+                        src={profileToView.data.logo}
+                        alt={`${profileToView.data.company_name || "Agency"} logo`}
+                        onError={(e) => {
+                          e.currentTarget.style.display = "none";
+                          e.currentTarget.nextElementSibling.style.display =
+                            "flex";
+                        }}
+                      />
+
+                      <div
+                        className="client-agency-logo-fallback"
+                        style={{ display: "none" }}
+                      >
+                        <ShieldCheck size={38} />
+                      </div>
+                    </>
                   ) : (
                     <ShieldCheck size={38} />
                   )}

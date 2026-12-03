@@ -3,6 +3,19 @@ const jwt = require("jsonwebtoken");
 const db = require("../config/db");
 const transporter = require("../config/email");
 
+const escapeHtml = (value) =>
+  String(value || "there").replace(
+    /[&<>"']/g,
+    (char) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[char],
+  );
+
 const TERMS_VERSION = "1.0";
 const PRIVACY_VERSION = "1.0";
 
@@ -62,21 +75,24 @@ exports.register = async (req, res) => {
     // Insert user
     // ------------------------------------------
     const sql = `
-    INSERT INTO users
-    (
-        full_name,
-        email,
-        phone,
-        profile_photo,
-        password,
-        role,
-        accepted_terms,
-        accepted_privacy_policy,
-        legal_accepted_at,
-        terms_version,
-        privacy_version
-    )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?)
+  INSERT INTO users (
+    user_id,
+    full_name,
+    email,
+    phone,
+    profile_photo,
+    password,
+    role,
+    accepted_terms,
+    accepted_privacy_policy,
+    legal_accepted_at,
+    terms_version,
+    privacy_version
+  )
+  VALUES (
+    NEXTVAL(users_user_id_seq),
+    ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?
+  )
 `;
 
     db.query(
@@ -104,6 +120,8 @@ exports.register = async (req, res) => {
 
         try {
           const safeName = escapeHtml(full_name);
+
+          console.log("Attempting to send welcome email to:", email);
 
           await transporter.sendMail({
             to: email,
@@ -152,6 +170,7 @@ The ProQuire Team
       </div>
     `,
           });
+          console.log("Welcome email accepted by Brevo");
 
           console.log("Welcome email sent successfully to:", email);
         } catch (emailError) {

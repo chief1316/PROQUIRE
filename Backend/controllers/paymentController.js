@@ -1,45 +1,37 @@
 const db = require("../config/db");
 
-
 // =====================================================
 // Helper: Normalize Kenyan Phone Number
 // =====================================================
 
 const normalizePhoneNumber = (phone) => {
+  if (!phone) {
+    return null;
+  }
 
-    if (!phone) {
-        return null;
-    }
+  let normalized = String(phone).trim();
 
-    let normalized = String(phone).trim();
+  if (normalized.startsWith("+")) {
+    normalized = normalized.substring(1);
+  }
 
-    if (normalized.startsWith("+")) {
-        normalized = normalized.substring(1);
-    }
+  if (normalized.startsWith("0")) {
+    normalized = "254" + normalized.substring(1);
+  }
 
-    if (normalized.startsWith("0")) {
-        normalized = "254" + normalized.substring(1);
-    }
+  if (normalized.startsWith("7")) {
+    normalized = "254" + normalized;
+  }
 
-    if (normalized.startsWith("7")) {
-        normalized = "254" + normalized;
-    }
-
-    return normalized;
-
+  return normalized;
 };
-
 
 // =====================================================
 // Helper: Activate Subscription After Successful Payment
 // =====================================================
 
-const activateSubscription = (
-    subscriptionId,
-    durationDays,
-    callback
-) => {
-    const getSubscriptionSql = `
+const activateSubscription = (subscriptionId, durationDays, callback) => {
+  const getSubscriptionSql = `
         SELECT
             subscription_id,
             user_id,
@@ -49,31 +41,20 @@ const activateSubscription = (
         AND status = 'pending'
     `;
 
-    db.query(
-        getSubscriptionSql,
-        [subscriptionId],
-        (err, subscriptions) => {
-            if (err) {
-                console.error(
-                    "Error finding pending subscription:",
-                    err
-                );
+  db.query(getSubscriptionSql, [subscriptionId], (err, subscriptions) => {
+    if (err) {
+      console.error("Error finding pending subscription:", err);
 
-                return callback(err);
-            }
+      return callback(err);
+    }
 
-            if (subscriptions.length === 0) {
-                return callback(
-                    new Error(
-                        "Pending subscription not found."
-                    )
-                );
-            }
+    if (subscriptions.length === 0) {
+      return callback(new Error("Pending subscription not found."));
+    }
 
-            const subscription =
-                subscriptions[0];
+    const subscription = subscriptions[0];
 
-            const activateSql = `
+    const activateSql = `
                 UPDATE subscriptions
                 SET
                     status = 'active',
@@ -86,31 +67,18 @@ const activateSubscription = (
                 AND status = 'pending'
             `;
 
-            db.query(
-                activateSql,
-                [
-                    durationDays,
-                    subscriptionId
-                ],
-                (err, result) => {
-                    if (err) {
-                        console.error(
-                            "Error activating subscription:",
-                            err
-                        );
+    db.query(activateSql, [durationDays, subscriptionId], (err, result) => {
+      if (err) {
+        console.error("Error activating subscription:", err);
 
-                        return callback(err);
-                    }
+        return callback(err);
+      }
 
-                    if (result.affectedRows === 0) {
-                        return callback(
-                            new Error(
-                                "Subscription could not be activated."
-                            )
-                        );
-                    }
+      if (result.affectedRows === 0) {
+        return callback(new Error("Subscription could not be activated."));
+      }
 
-                    const cancelPreviousSql = `
+      const cancelPreviousSql = `
                         UPDATE subscriptions
                         SET status = 'cancelled'
                         WHERE user_id = ?
@@ -118,71 +86,48 @@ const activateSubscription = (
                         AND status = 'active'
                     `;
 
-                    db.query(
-                        cancelPreviousSql,
-                        [
-                            subscription.user_id,
-                            subscriptionId
-                        ],
-                        (err) => {
-                            if (err) {
-                                console.error(
-                                    "Error cancelling previous subscription:",
-                                    err
-                                );
+      db.query(
+        cancelPreviousSql,
+        [subscription.user_id, subscriptionId],
+        (err) => {
+          if (err) {
+            console.error("Error cancelling previous subscription:", err);
 
-                                return callback(err);
-                            }
+            return callback(err);
+          }
 
-                            callback(null, {
-                                activatedSubscriptionId:
-                                    subscriptionId,
-                                cancelledPreviousSubscriptions:
-                                    true
-                            });
-                        }
-                    );
-                }
-            );
-        }
-    );
+          callback(null, {
+            activatedSubscriptionId: subscriptionId,
+            cancelledPreviousSubscriptions: true,
+          });
+        },
+      );
+    });
+  });
 };
-
 
 // =====================================================
 // Create Payment
 // =====================================================
 
 exports.createPayment = (req, res) => {
+  const user_id = req.user.user_id;
 
-    const user_id = req.user.user_id;
+  const { subscription_id, payment_method, transaction_reference } = req.body;
 
-    const {
-        subscription_id,
-        payment_method,
-        transaction_reference
-    } = req.body;
+  if (!subscription_id) {
+    return res.status(400).json({
+      message: "subscription_id is required.",
+    });
+  }
 
+  if (!payment_method) {
+    return res.status(400).json({
+      message: "payment_method is required.",
+    });
+  }
 
-    if (!subscription_id) {
-
-        return res.status(400).json({
-            message: "subscription_id is required."
-        });
-
-    }
-
-
-    if (!payment_method) {
-
-        return res.status(400).json({
-            message: "payment_method is required."
-        });
-
-    }
-
-
-    const subscriptionSql = `
+  const subscriptionSql = `
         SELECT
             s.subscription_id,
             s.user_id,
@@ -197,192 +142,130 @@ exports.createPayment = (req, res) => {
         AND s.user_id = ?
     `;
 
+  db.query(
+    subscriptionSql,
+    [subscription_id, user_id],
+    (err, subscriptions) => {
+      if (err) {
+        console.error("Error checking subscription:", err);
 
-    db.query(
-        subscriptionSql,
-        [
-            subscription_id,
-            user_id
-        ],
-        (err, subscriptions) => {
+        return res.status(500).json({
+          message: "Failed to check subscription.",
+          error: err,
+        });
+      }
 
-            if (err) {
+      if (subscriptions.length === 0) {
+        return res.status(404).json({
+          message: "Subscription not found or does not belong to you.",
+        });
+      }
 
-                console.error(
-                    "Error checking subscription:",
-                    err
-                );
+      const subscription = subscriptions[0];
+
+      if (subscription.status !== "pending") {
+        return res.status(400).json({
+          message: "Payment can only be created for a pending subscription.",
+          subscription_status: subscription.status,
+        });
+      }
+
+      db.query(
+        "SELECT NEXTVAL(payments_id_seq) AS payment_id",
+        (sequenceErr, sequenceResults) => {
+          if (sequenceErr) {
+            console.error("Error generating payment ID:", sequenceErr);
+
+            return res.status(500).json({
+              message: "Failed to generate payment ID.",
+            });
+          }
+
+          const paymentId = sequenceResults[0].payment_id;
+
+          const insertPaymentSql = `
+            INSERT INTO payments
+            (
+                payment_id,
+                subscription_id,
+                amount,
+                payment_method,
+                transaction_reference,
+                payment_status
+            )
+            VALUES (?, ?, ?, ?, ?, 'pending')
+        `;
+
+          db.query(
+            insertPaymentSql,
+            [
+              paymentId,
+              subscription.subscription_id,
+              subscription.price,
+              payment_method,
+              transaction_reference || null,
+            ],
+            (err) => {
+              if (err) {
+                console.error("Error creating payment:", err);
 
                 return res.status(500).json({
-                    message:
-                        "Failed to check subscription.",
-                    error: err
+                  message: "Failed to create payment.",
+                  error: err,
                 });
+              }
 
-            }
-
-
-            if (subscriptions.length === 0) {
-
-                return res.status(404).json({
-                    message:
-                        "Subscription not found or does not belong to you."
-                });
-
-            }
-
-
-            const subscription =
-                subscriptions[0];
-
-
-            if (subscription.status !== "pending") {
-
-                return res.status(400).json({
-                    message:
-                        "Payment can only be created for a pending subscription.",
-                    subscription_status:
-                        subscription.status
-                });
-
-            }
-
-
-            const insertPaymentSql = `
-                INSERT INTO payments
-                (
-                    subscription_id,
-                    amount,
-                    payment_method,
-                    transaction_reference,
-                    payment_status
-                )
-                VALUES (?, ?, ?, ?, 'pending')
-            `;
-
-
-            db.query(
-                insertPaymentSql,
-                [
-                    subscription.subscription_id,
-                    subscription.price,
-                    payment_method,
-                    transaction_reference || null
-                ],
-                (err, result) => {
-
-                    if (err) {
-
-                        console.error(
-                            "Error creating payment:",
-                            err
-                        );
-
-                        return res.status(500).json({
-                            message:
-                                "Failed to create payment.",
-                            error: err
-                        });
-
-                    }
-
-
-                    res.status(201).json({
-
-                        message:
-                            "Payment created successfully.",
-
-                        payment: {
-
-                            payment_id:
-                                result.insertId,
-
-                            subscription_id:
-                                subscription.subscription_id,
-
-                            user_id:
-                                user_id,
-
-                            plan_name:
-                                subscription.plan_name,
-
-                            amount:
-                                subscription.price,
-
-                            payment_method:
-                                payment_method,
-
-                            transaction_reference:
-                                transaction_reference || null,
-
-                            payment_status:
-                                "pending"
-
-                        }
-
-                    });
-
-                }
-            );
-
-        }
-    );
-
+              return res.status(201).json({
+                message: "Payment created successfully.",
+                payment: {
+                  payment_id: paymentId,
+                  subscription_id: subscription.subscription_id,
+                  user_id: user_id,
+                  plan_name: subscription.plan_name,
+                  amount: subscription.price,
+                  payment_method: payment_method,
+                  transaction_reference: transaction_reference || null,
+                  payment_status: "pending",
+                },
+              });
+            },
+          );
+        },
+      );
+    },
+  );
 };
-
 
 // =====================================================
 // Initiate M-Pesa STK Push
 // =====================================================
 
 exports.initiateMpesaStkPush = async (req, res) => {
+  const user_id = req.user.user_id;
 
-    const user_id = req.user.user_id;
+  const { subscription_id, phone_number } = req.body;
 
-    const {
-        subscription_id,
-        phone_number
-    } = req.body;
+  if (!subscription_id) {
+    return res.status(400).json({
+      message: "subscription_id is required.",
+    });
+  }
 
+  if (!phone_number) {
+    return res.status(400).json({
+      message: "phone_number is required.",
+    });
+  }
 
-    if (!subscription_id) {
+  const phoneNumber = normalizePhoneNumber(phone_number);
 
-        return res.status(400).json({
-            message:
-                "subscription_id is required."
-        });
+  if (!phoneNumber || !/^254[17]\d{8}$/.test(phoneNumber)) {
+    return res.status(400).json({
+      message: "Please provide a valid Kenyan mobile phone number.",
+    });
+  }
 
-    }
-
-
-    if (!phone_number) {
-
-        return res.status(400).json({
-            message:
-                "phone_number is required."
-        });
-
-    }
-
-
-    const phoneNumber =
-        normalizePhoneNumber(phone_number);
-
-
-    if (
-        !phoneNumber ||
-        !/^254[17]\d{8}$/.test(phoneNumber)
-    ) {
-
-        return res.status(400).json({
-            message:
-                "Please provide a valid Kenyan mobile phone number."
-        });
-
-    }
-
-
-    const subscriptionSql = `
+  const subscriptionSql = `
         SELECT
             s.subscription_id,
             s.user_id,
@@ -398,58 +281,36 @@ exports.initiateMpesaStkPush = async (req, res) => {
         AND s.user_id = ?
     `;
 
+  db.query(
+    subscriptionSql,
+    [subscription_id, user_id],
+    async (err, subscriptions) => {
+      if (err) {
+        console.error("Error checking subscription for M-Pesa:", err);
 
-    db.query(
-        subscriptionSql,
-        [
-            subscription_id,
-            user_id
-        ],
-        async (err, subscriptions) => {
+        return res.status(500).json({
+          message: "Failed to check subscription.",
+          error: err,
+        });
+      }
 
-            if (err) {
+      if (subscriptions.length === 0) {
+        return res.status(404).json({
+          message: "Subscription not found or does not belong to you.",
+        });
+      }
 
-                console.error(
-                    "Error checking subscription for M-Pesa:",
-                    err
-                );
+      const subscription = subscriptions[0];
 
-                return res.status(500).json({
-                    message:
-                        "Failed to check subscription.",
-                    error: err
-                });
+      if (subscription.status !== "pending") {
+        return res.status(400).json({
+          message:
+            "M-Pesa payment can only be initiated for a pending subscription.",
+          subscription_status: subscription.status,
+        });
+      }
 
-            }
-
-
-            if (subscriptions.length === 0) {
-
-                return res.status(404).json({
-                    message:
-                        "Subscription not found or does not belong to you."
-                });
-
-            }
-
-
-            const subscription =
-                subscriptions[0];
-
-
-            if (subscription.status !== "pending") {
-
-                return res.status(400).json({
-                    message:
-                        "M-Pesa payment can only be initiated for a pending subscription.",
-                    subscription_status:
-                        subscription.status
-                });
-
-            }
-
-
-            const existingPaymentSql = `
+      const existingPaymentSql = `
                 SELECT
                     payment_id,
                     payment_status,
@@ -462,373 +323,246 @@ exports.initiateMpesaStkPush = async (req, res) => {
                 LIMIT 1
             `;
 
+      db.query(
+        existingPaymentSql,
+        [subscription.subscription_id],
+        async (err, existingPayments) => {
+          if (err) {
+            console.error("Error checking existing M-Pesa payment:", err);
 
-            db.query(
-                existingPaymentSql,
-                [subscription.subscription_id],
-                async (err, existingPayments) => {
+            return res.status(500).json({
+              message: "Failed to check existing payment.",
+              error: err,
+            });
+          }
 
-                    if (err) {
+          if (existingPayments.length > 0) {
+            return res.status(409).json({
+              message:
+                "There is already a pending M-Pesa payment for this subscription.",
+              payment: existingPayments[0],
+            });
+          }
 
-                        console.error(
-                            "Error checking existing M-Pesa payment:",
-                            err
-                        );
+          try {
+            // =================================================
+            // Get M-Pesa OAuth Access Token
+            // =================================================
 
-                        return res.status(500).json({
-                            message:
-                                "Failed to check existing payment.",
-                            error: err
-                        });
+            const consumerKey = process.env.MPESA_CONSUMER_KEY;
 
-                    }
+            const consumerSecret = process.env.MPESA_CONSUMER_SECRET;
+
+            if (!consumerKey || !consumerSecret) {
+              console.error(
+                "M-Pesa Consumer Key or Consumer Secret is missing.",
+              );
+
+              return res.status(500).json({
+                message: "M-Pesa configuration is incomplete.",
+              });
+            }
+
+            const credentials = Buffer.from(
+              `${consumerKey}:${consumerSecret}`,
+            ).toString("base64");
+
+            const tokenResponse = await fetch(
+              "https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials",
+              {
+                method: "GET",
+                headers: {
+                  Authorization: `Basic ${credentials}`,
+                },
+              },
+            );
+
+            const tokenData = await tokenResponse.json();
+
+            if (!tokenResponse.ok || !tokenData.access_token) {
+              console.error("M-Pesa OAuth error:", tokenData);
+
+              return res.status(502).json({
+                message: "Unable to obtain M-Pesa access token.",
+                error: tokenData,
+              });
+            }
+
+            const accessToken = tokenData.access_token;
+
+            // =================================================
+            // Generate Timestamp
+            // =================================================
+
+            const now = new Date();
 
+            const year = now.getFullYear();
 
-                    if (existingPayments.length > 0) {
+            const month = String(now.getMonth() + 1).padStart(2, "0");
 
-                        return res.status(409).json({
-                            message:
-                                "There is already a pending M-Pesa payment for this subscription.",
-                            payment:
-                                existingPayments[0]
-                        });
+            const day = String(now.getDate()).padStart(2, "0");
 
-                    }
+            const hours = String(now.getHours()).padStart(2, "0");
 
+            const minutes = String(now.getMinutes()).padStart(2, "0");
 
-                    try {
+            const seconds = String(now.getSeconds()).padStart(2, "0");
 
-                        // =================================================
-                        // Get M-Pesa OAuth Access Token
-                        // =================================================
+            const timestamp = `${year}${month}${day}${hours}${minutes}${seconds}`;
 
-                        const consumerKey =
-                            process.env.MPESA_CONSUMER_KEY;
+            // =================================================
+            // Generate M-Pesa Password
+            // =================================================
 
-                        const consumerSecret =
-                            process.env.MPESA_CONSUMER_SECRET;
+            const shortcode = process.env.MPESA_SHORTCODE;
 
+            const passkey = process.env.MPESA_PASSKEY;
 
-                        if (
-                            !consumerKey ||
-                            !consumerSecret
-                        ) {
+            if (!shortcode || !passkey) {
+              console.error("M-Pesa Shortcode or Passkey is missing.");
 
-                            console.error(
-                                "M-Pesa Consumer Key or Consumer Secret is missing."
-                            );
+              return res.status(500).json({
+                message: "M-Pesa configuration is incomplete.",
+              });
+            }
 
-                            return res.status(500).json({
-                                message:
-                                    "M-Pesa configuration is incomplete."
-                            });
+            const password = Buffer.from(
+              `${shortcode}${passkey}${timestamp}`,
+            ).toString("base64");
 
-                        }
+            // =================================================
+            // Create Pending Payment Record
+            // =================================================
 
+            const paymentId = await new Promise((resolve, reject) => {
+              db.query(
+                "SELECT NEXTVAL(payments_id_seq) AS payment_id",
+                (sequenceErr, sequenceResults) => {
+                  if (sequenceErr) {
+                    return reject(sequenceErr);
+                  }
 
-                        const credentials = Buffer
-                            .from(
-                                `${consumerKey}:${consumerSecret}`
-                            )
-                            .toString("base64");
+                  const generatedPaymentId = sequenceResults[0].payment_id;
 
+                  const insertPaymentSql = `
+                INSERT INTO payments
+                (
+                    payment_id,
+                    subscription_id,
+                    amount,
+                    payment_method,
+                    transaction_reference,
+                    payment_status
+                )
+                VALUES (?, ?, ?, 'mpesa', NULL, 'pending')
+            `;
 
-                        const tokenResponse =
-                            await fetch(
-                                "https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials",
-                                {
-                                    method: "GET",
-                                    headers: {
-                                        Authorization:
-                                            `Basic ${credentials}`
-                                    }
-                                }
-                            );
+                  db.query(
+                    insertPaymentSql,
+                    [
+                      generatedPaymentId,
+                      subscription.subscription_id,
+                      subscription.price,
+                    ],
+                    (insertErr) => {
+                      if (insertErr) {
+                        return reject(insertErr);
+                      }
 
+                      resolve(generatedPaymentId);
+                    },
+                  );
+                },
+              );
+            });
 
-                        const tokenData =
-                            await tokenResponse.json();
+            // =================================================
+            // Send STK Push to Safaricom
+            // =================================================
 
+            const amount = Math.round(Number(subscription.price));
 
-                        if (
-                            !tokenResponse.ok ||
-                            !tokenData.access_token
-                        ) {
+            const stkPayload = {
+              BusinessShortCode: shortcode,
 
-                            console.error(
-                                "M-Pesa OAuth error:",
-                                tokenData
-                            );
+              Password: password,
 
-                            return res.status(502).json({
-                                message:
-                                    "Unable to obtain M-Pesa access token.",
-                                error:
-                                    tokenData
-                            });
+              Timestamp: timestamp,
 
-                        }
+              TransactionType: "CustomerPayBillOnline",
 
+              Amount: amount,
 
-                        const accessToken =
-                            tokenData.access_token;
+              PartyA: phoneNumber,
 
+              PartyB: shortcode,
 
-                        // =================================================
-                        // Generate Timestamp
-                        // =================================================
+              PhoneNumber: phoneNumber,
 
-                        const now =
-                            new Date();
-
-                        const year =
-                            now.getFullYear();
-
-                        const month =
-                            String(
-                                now.getMonth() + 1
-                            ).padStart(
-                                2,
-                                "0"
-                            );
-
-                        const day =
-                            String(
-                                now.getDate()
-                            ).padStart(
-                                2,
-                                "0"
-                            );
-
-                        const hours =
-                            String(
-                                now.getHours()
-                            ).padStart(
-                                2,
-                                "0"
-                            );
-
-                        const minutes =
-                            String(
-                                now.getMinutes()
-                            ).padStart(
-                                2,
-                                "0"
-                            );
-
-                        const seconds =
-                            String(
-                                now.getSeconds()
-                            ).padStart(
-                                2,
-                                "0"
-                            );
+              CallBackURL: process.env.MPESA_CALLBACK_URL,
 
+              AccountReference: `PROQUIRE-${subscription.subscription_id}`,
 
-                        const timestamp =
-                            `${year}${month}${day}${hours}${minutes}${seconds}`;
+              TransactionDesc: `ProQuire ${subscription.plan_name} Subscription`,
+            };
 
+            console.log("M-Pesa callback URL:", stkPayload.CallBackURL);
 
-                        // =================================================
-                        // Generate M-Pesa Password
-                        // =================================================
+            console.log("M-Pesa callback URL:", stkPayload.CallBackURL);
 
-                        const shortcode =
-                            process.env.MPESA_SHORTCODE;
+            const stkResponse = await fetch(
+              "https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest",
+              {
+                method: "POST",
 
-                        const passkey =
-                            process.env.MPESA_PASSKEY;
+                headers: {
+                  Authorization: `Bearer ${accessToken}`,
 
+                  "Content-Type": "application/json",
+                },
 
-                        if (
-                            !shortcode ||
-                            !passkey
-                        ) {
+                body: JSON.stringify(stkPayload),
+              },
+            );
 
-                            console.error(
-                                "M-Pesa Shortcode or Passkey is missing."
-                            );
+            const stkData = await stkResponse.json();
 
-                            return res.status(500).json({
-                                message:
-                                    "M-Pesa configuration is incomplete."
-                            });
+            console.log("STK HTTP STATUS:", stkResponse.status);
 
-                        }
+            console.log("STK SAFARICOM RESPONSE:", {
+              ResponseCode: stkData.ResponseCode,
+              ResponseDescription: stkData.ResponseDescription,
+              CustomerMessage: stkData.CustomerMessage,
+              MerchantRequestID: stkData.MerchantRequestID,
+              CheckoutRequestID: stkData.CheckoutRequestID,
+              errorCode: stkData.errorCode,
+              errorMessage: stkData.errorMessage,
+            });
 
+            if (!stkResponse.ok || !stkData.CheckoutRequestID) {
+              console.error("M-Pesa STK Push error:", stkData);
 
-                        const password =
-                            Buffer
-                                .from(
-                                    `${shortcode}${passkey}${timestamp}`
-                                )
-                                .toString("base64");
-
-
-                        // =================================================
-                        // Create Pending Payment Record
-                        // =================================================
-
-                        const paymentId =
-                            await new Promise(
-                                (resolve, reject) => {
-
-                                    const insertPaymentSql = `
-                                        INSERT INTO payments
-                                        (
-                                            subscription_id,
-                                            amount,
-                                            payment_method,
-                                            transaction_reference,
-                                            payment_status
-                                        )
-                                        VALUES (?, ?, 'mpesa', NULL, 'pending')
-                                    `;
-
-
-                                    db.query(
-                                        insertPaymentSql,
-                                        [
-                                            subscription.subscription_id,
-                                            subscription.price
-                                        ],
-                                        (err, result) => {
-
-                                            if (err) {
-                                                return reject(err);
-                                            }
-
-                                            resolve(
-                                                result.insertId
-                                            );
-
-                                        }
-                                    );
-
-                                }
-                            );
-
-
-                        // =================================================
-                        // Send STK Push to Safaricom
-                        // =================================================
-
-                        const amount =
-                            Math.round(
-                                Number(
-                                    subscription.price
-                                )
-                            );
-
-
-                        const stkPayload = {
-
-                            BusinessShortCode:
-                                shortcode,
-
-                            Password:
-                                password,
-
-                            Timestamp:
-                                timestamp,
-
-                            TransactionType:
-                                "CustomerPayBillOnline",
-
-                            Amount:
-                                amount,
-
-                            PartyA:
-                                phoneNumber,
-
-                            PartyB:
-                                shortcode,
-
-                            PhoneNumber:
-                                phoneNumber,
-
-                            CallBackURL: process.env.MPESA_CALLBACK_URL,
-
-                            AccountReference:
-                                `PROQUIRE-${subscription.subscription_id}`,
-
-                            TransactionDesc:
-                                `ProQuire ${subscription.plan_name} Subscription`
-
-                        };
-
-
-                        const stkResponse =
-                            await fetch(
-                                "https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest",
-                                {
-                                    method: "POST",
-
-                                    headers: {
-                                        Authorization:
-                                            `Bearer ${accessToken}`,
-
-                                        "Content-Type":
-                                            "application/json"
-                                    },
-
-                                    body:
-                                        JSON.stringify(
-                                            stkPayload
-                                        )
-                                }
-                            );
-
-
-                        const stkData =
-                            await stkResponse.json();
-
-
-                        if (
-                            !stkResponse.ok ||
-                            !stkData.CheckoutRequestID
-                        ) {
-
-                            console.error(
-                                "M-Pesa STK Push error:",
-                                stkData
-                            );
-
-
-                            await new Promise(
-                                (resolve) => {
-
-                                    const updateFailedSql = `
+              await new Promise((resolve) => {
+                const updateFailedSql = `
                                         UPDATE payments
                                         SET payment_status = 'failed'
                                         WHERE payment_id = ?
                                     `;
 
-                                    db.query(
-                                        updateFailedSql,
-                                        [paymentId],
-                                        () => resolve()
-                                    );
+                db.query(updateFailedSql, [paymentId], () => resolve());
+              });
 
-                                }
-                            );
+              return res.status(502).json({
+                message: "M-Pesa STK Push could not be initiated.",
+                error: stkData,
+              });
+            }
 
+            // =================================================
+            // Save M-Pesa Request IDs
+            // =================================================
 
-                            return res.status(502).json({
-                                message:
-                                    "M-Pesa STK Push could not be initiated.",
-                                error:
-                                    stkData
-                            });
-
-                        }
-
-
-                        // =================================================
-                        // Save M-Pesa Request IDs
-                        // =================================================
-
-                        const updatePaymentSql = `
+            const updatePaymentSql = `
                             UPDATE payments
 
                             SET
@@ -839,180 +573,112 @@ exports.initiateMpesaStkPush = async (req, res) => {
                             WHERE payment_id = ?
                         `;
 
+            db.query(
+              updatePaymentSql,
+              [
+                stkData.CheckoutRequestID,
+                stkData.MerchantRequestID || null,
+                stkData.CheckoutRequestID,
+                paymentId,
+              ],
+              (err) => {
+                if (err) {
+                  console.error("Error saving M-Pesa request IDs:", err);
 
-                        db.query(
-                            updatePaymentSql,
-                            [
-                                stkData.CheckoutRequestID,
-                                stkData.MerchantRequestID || null,
-                                stkData.CheckoutRequestID,
-                                paymentId
-                            ],
-                            (err) => {
-
-                                if (err) {
-
-                                    console.error(
-                                        "Error saving M-Pesa request IDs:",
-                                        err
-                                    );
-
-                                    return res.status(500).json({
-                                        message:
-                                            "STK Push was initiated, but the payment record could not be updated.",
-                                        error:
-                                            err
-                                    });
-
-                                }
-
-
-                                return res.status(200).json({
-
-                                    message:
-                                        "M-Pesa payment request sent successfully. Please check your phone and enter your M-Pesa PIN.",
-
-                                    payment: {
-
-                                        payment_id:
-                                            paymentId,
-
-                                        subscription_id:
-                                            subscription.subscription_id,
-
-                                        plan_name:
-                                            subscription.plan_name,
-
-                                        amount:
-                                            subscription.price,
-
-                                        phone_number:
-                                            phoneNumber,
-
-                                        payment_status:
-                                            "pending",
-
-                                        merchant_request_id:
-                                            stkData.MerchantRequestID,
-
-                                        checkout_request_id:
-                                            stkData.CheckoutRequestID
-
-                                    },
-
-                                    mpesa: {
-
-                                        response_code:
-                                            stkData.ResponseCode,
-
-                                        response_description:
-                                            stkData.ResponseDescription,
-
-                                        customer_message:
-                                            stkData.CustomerMessage
-
-                                    }
-
-                                });
-
-                            }
-                        );
-
-                    } catch (error) {
-
-                        console.error(
-                            "M-Pesa STK Push error:",
-                            error
-                        );
-
-                        return res.status(500).json({
-                            message:
-                                "Failed to initiate M-Pesa payment.",
-                            error:
-                                error.message
-                        });
-
-                    }
-
+                  return res.status(500).json({
+                    message:
+                      "STK Push was initiated, but the payment record could not be updated.",
+                    error: err,
+                  });
                 }
+
+                return res.status(200).json({
+                  message:
+                    "M-Pesa payment request sent successfully. Please check your phone and enter your M-Pesa PIN.",
+
+                  payment: {
+                    payment_id: paymentId,
+
+                    subscription_id: subscription.subscription_id,
+
+                    plan_name: subscription.plan_name,
+
+                    amount: subscription.price,
+
+                    phone_number: phoneNumber,
+
+                    payment_status: "pending",
+
+                    merchant_request_id: stkData.MerchantRequestID,
+
+                    checkout_request_id: stkData.CheckoutRequestID,
+                  },
+
+                  mpesa: {
+                    response_code: stkData.ResponseCode,
+
+                    response_description: stkData.ResponseDescription,
+
+                    customer_message: stkData.CustomerMessage,
+                  },
+                });
+              },
             );
+          } catch (error) {
+            console.error("M-Pesa STK Push error:", error);
 
-        }
-    );
-
+            return res.status(500).json({
+              message: "Failed to initiate M-Pesa payment.",
+              error: error.message,
+            });
+          }
+        },
+      );
+    },
+  );
 };
-
 
 // =====================================================
 // M-Pesa STK Callback
 // =====================================================
 
 exports.mpesaCallback = (req, res) => {
+  console.log("M-Pesa callback received:");
 
-    console.log(
-        "M-Pesa callback received:"
-    );
+  console.log(JSON.stringify(req.body, null, 2));
 
-    console.log(
-        JSON.stringify(
-            req.body,
-            null,
-            2
-        )
-    );
+  // Safaricom expects a successful HTTP response.
+  // We acknowledge the callback even if processing fails later.
 
+  const stkCallback = req.body?.Body?.stkCallback;
 
-    // Safaricom expects a successful HTTP response.
-    // We acknowledge the callback even if processing fails later.
+  if (!stkCallback) {
+    console.error("Invalid M-Pesa callback payload.");
 
-    const stkCallback =
-        req.body?.Body?.stkCallback;
+    return res.status(200).json({
+      ResultCode: 0,
+      ResultDesc: "Callback received.",
+    });
+  }
 
+  const checkoutRequestId = stkCallback.CheckoutRequestID;
 
-    if (!stkCallback) {
+  const merchantRequestId = stkCallback.MerchantRequestID;
 
-        console.error(
-            "Invalid M-Pesa callback payload."
-        );
+  const resultCode = Number(stkCallback.ResultCode);
 
-        return res.status(200).json({
-            ResultCode: 0,
-            ResultDesc: "Callback received."
-        });
+  const resultDesc = stkCallback.ResultDesc;
 
-    }
+  if (!checkoutRequestId) {
+    console.error("M-Pesa callback is missing CheckoutRequestID.");
 
+    return res.status(200).json({
+      ResultCode: 0,
+      ResultDesc: "Callback received.",
+    });
+  }
 
-    const checkoutRequestId =
-        stkCallback.CheckoutRequestID;
-
-    const merchantRequestId =
-        stkCallback.MerchantRequestID;
-
-    const resultCode =
-        Number(
-            stkCallback.ResultCode
-        );
-
-    const resultDesc =
-        stkCallback.ResultDesc;
-
-
-    if (!checkoutRequestId) {
-
-        console.error(
-            "M-Pesa callback is missing CheckoutRequestID."
-        );
-
-        return res.status(200).json({
-            ResultCode: 0,
-            ResultDesc: "Callback received."
-        });
-
-    }
-
-
-    const findPaymentSql = `
+  const findPaymentSql = `
         SELECT
 
             pay.payment_id,
@@ -1042,137 +708,82 @@ exports.mpesaCallback = (req, res) => {
         LIMIT 1
     `;
 
+  db.query(findPaymentSql, [checkoutRequestId], (err, payments) => {
+    if (err) {
+      console.error("Error finding M-Pesa payment:", err);
 
-    db.query(
-        findPaymentSql,
-        [checkoutRequestId],
-        (err, payments) => {
+      return res.status(200).json({
+        ResultCode: 0,
+        ResultDesc: "Callback received.",
+      });
+    }
 
-            if (err) {
+    if (payments.length === 0) {
+      console.error(
+        "No payment found for CheckoutRequestID:",
+        checkoutRequestId,
+      );
 
-                console.error(
-                    "Error finding M-Pesa payment:",
-                    err
-                );
+      return res.status(200).json({
+        ResultCode: 0,
+        ResultDesc: "Callback received.",
+      });
+    }
 
-                return res.status(200).json({
-                    ResultCode: 0,
-                    ResultDesc: "Callback received."
-                });
+    const payment = payments[0];
 
-            }
+    // =================================================
+    // Successful Payment
+    // =================================================
 
+    if (resultCode === 0) {
+      let mpesaReceiptNumber = null;
 
-            if (payments.length === 0) {
+      let transactionDate = null;
 
-                console.error(
-                    "No payment found for CheckoutRequestID:",
-                    checkoutRequestId
-                );
+      let callbackPhoneNumber = null;
 
-                return res.status(200).json({
-                    ResultCode: 0,
-                    ResultDesc: "Callback received."
-                });
+      let callbackAmount = null;
 
-            }
+      const metadata = stkCallback.CallbackMetadata?.Item || [];
 
+      metadata.forEach((item) => {
+        if (item.Name === "MpesaReceiptNumber") {
+          mpesaReceiptNumber = item.Value;
+        }
 
-            const payment =
-                payments[0];
+        if (item.Name === "TransactionDate") {
+          transactionDate = item.Value;
+        }
 
+        if (item.Name === "PhoneNumber") {
+          callbackPhoneNumber = item.Value;
+        }
 
-            // =================================================
-            // Successful Payment
-            // =================================================
+        if (item.Name === "Amount") {
+          callbackAmount = item.Value;
+        }
+      });
 
-            if (resultCode === 0) {
+      // =================================================
+      // Start MySQL Transaction
+      // =================================================
 
-                let mpesaReceiptNumber =
-                    null;
+      db.beginTransaction((err) => {
+        if (err) {
+          console.error("Error starting M-Pesa transaction:", err);
 
-                let transactionDate =
-                    null;
+          return res.status(200).json({
+            ResultCode: 0,
+            ResultDesc: "Callback received.",
+          });
+        }
 
-                let callbackPhoneNumber =
-                    null;
+        // =================================================
+        // Complete Payment
+        // =================================================
 
-                let callbackAmount =
-                    null;
-
-
-                const metadata =
-                    stkCallback.CallbackMetadata?.Item ||
-                    [];
-
-
-                metadata.forEach(
-                    (item) => {
-
-                        if (
-                            item.Name ===
-                            "MpesaReceiptNumber"
-                        ) {
-                            mpesaReceiptNumber =
-                                item.Value;
-                        }
-
-                        if (
-                            item.Name ===
-                            "TransactionDate"
-                        ) {
-                            transactionDate =
-                                item.Value;
-                        }
-
-                        if (
-                            item.Name ===
-                            "PhoneNumber"
-                        ) {
-                            callbackPhoneNumber =
-                                item.Value;
-                        }
-
-                        if (
-                            item.Name ===
-                            "Amount"
-                        ) {
-                            callbackAmount =
-                                item.Value;
-                        }
-
-                    }
-                );
-
-
-                // =================================================
-                // Start MySQL Transaction
-                // =================================================
-
-                db.beginTransaction(
-                    (err) => {
-
-                        if (err) {
-
-                            console.error(
-                                "Error starting M-Pesa transaction:",
-                                err
-                            );
-
-                            return res.status(200).json({
-                                ResultCode: 0,
-                                ResultDesc:
-                                    "Callback received."
-                            });
-
-                        }
-
-
-                        // =================================================
-                        // Complete Payment
-                        // =================================================
-
-                        const updatePaymentSql = `
+        const updatePaymentSql = `
                             UPDATE payments
 
                             SET
@@ -1186,79 +797,53 @@ exports.mpesaCallback = (req, res) => {
                             AND payment_status = 'pending'
                         `;
 
+        db.query(
+          updatePaymentSql,
+          [
+            merchantRequestId || null,
 
-                        db.query(
-                            updatePaymentSql,
-                            [
-                                merchantRequestId ||
-                                    null,
+            checkoutRequestId,
 
-                                checkoutRequestId,
+            mpesaReceiptNumber,
 
-                                mpesaReceiptNumber,
+            mpesaReceiptNumber || checkoutRequestId,
 
-                                mpesaReceiptNumber ||
-                                    checkoutRequestId,
+            checkoutRequestId,
+          ],
+          (err, paymentResult) => {
+            if (err) {
+              console.error("Error completing M-Pesa payment:", err);
 
-                                checkoutRequestId
-                            ],
-                            (err, paymentResult) => {
+              return db.rollback(() => {
+                res.status(200).json({
+                  ResultCode: 0,
+                  ResultDesc: "Callback received.",
+                });
+              });
+            }
 
-                                if (err) {
+            // Prevent duplicate callback
+            // processing.
 
-                                    console.error(
-                                        "Error completing M-Pesa payment:",
-                                        err
-                                    );
+            if (paymentResult.affectedRows === 0) {
+              console.log(
+                "M-Pesa payment was already processed:",
+                checkoutRequestId,
+              );
 
-                                    return db.rollback(
-                                        () => {
+              return db.rollback(() => {
+                res.status(200).json({
+                  ResultCode: 0,
+                  ResultDesc: "Callback already processed.",
+                });
+              });
+            }
 
-                                            res.status(200).json({
-                                                ResultCode: 0,
-                                                ResultDesc:
-                                                    "Callback received."
-                                            });
+            // =================================================
+            // Activate Subscription
+            // =================================================
 
-                                        }
-                                    );
-
-                                }
-
-
-                                // Prevent duplicate callback
-                                // processing.
-
-                                if (
-                                    paymentResult.affectedRows ===
-                                    0
-                                ) {
-
-                                    console.log(
-                                        "M-Pesa payment was already processed:",
-                                        checkoutRequestId
-                                    );
-
-                                    return db.rollback(
-                                        () => {
-
-                                            res.status(200).json({
-                                                ResultCode: 0,
-                                                ResultDesc:
-                                                    "Callback already processed."
-                                            });
-
-                                        }
-                                    );
-
-                                }
-
-
-                                // =================================================
-                                // Activate Subscription
-                                // =================================================
-
-                                const getSubscriptionSql = `
+            const getSubscriptionSql = `
                                     SELECT
                                         subscription_id,
                                         user_id,
@@ -1269,73 +854,42 @@ exports.mpesaCallback = (req, res) => {
                                     FOR UPDATE
                                 `;
 
+            db.query(
+              getSubscriptionSql,
+              [payment.subscription_id],
+              (err, subscriptions) => {
+                if (err) {
+                  console.error("Error finding pending subscription:", err);
 
-                                db.query(
-                                    getSubscriptionSql,
-                                    [
-                                        payment.subscription_id
-                                    ],
-                                    (
-                                        err,
-                                        subscriptions
-                                    ) => {
+                  return db.rollback(() => {
+                    res.status(200).json({
+                      ResultCode: 0,
+                      ResultDesc: "Callback received.",
+                    });
+                  });
+                }
 
-                                        if (err) {
+                if (subscriptions.length === 0) {
+                  console.error(
+                    "Pending subscription not found:",
+                    payment.subscription_id,
+                  );
 
-                                            console.error(
-                                                "Error finding pending subscription:",
-                                                err
-                                            );
+                  return db.rollback(() => {
+                    res.status(200).json({
+                      ResultCode: 0,
+                      ResultDesc: "Callback received.",
+                    });
+                  });
+                }
 
-                                            return db.rollback(
-                                                () => {
+                const subscription = subscriptions[0];
 
-                                                    res.status(200).json({
-                                                        ResultCode: 0,
-                                                        ResultDesc:
-                                                            "Callback received."
-                                                    });
+                // =================================================
+                // Activate Pending Subscription
+                // =================================================
 
-                                                }
-                                            );
-
-                                        }
-
-
-                                        if (
-                                            subscriptions.length ===
-                                            0
-                                        ) {
-
-                                            console.error(
-                                                "Pending subscription not found:",
-                                                payment.subscription_id
-                                            );
-
-                                            return db.rollback(
-                                                () => {
-
-                                                    res.status(200).json({
-                                                        ResultCode: 0,
-                                                        ResultDesc:
-                                                            "Callback received."
-                                                    });
-
-                                                }
-                                            );
-
-                                        }
-
-
-                                        const subscription =
-                                            subscriptions[0];
-
-
-                                        // =================================================
-                                        // Activate Pending Subscription
-                                        // =================================================
-
-                                        const activateSql = `
+                const activateSql = `
                                             UPDATE subscriptions
 
                                             SET
@@ -1351,71 +905,40 @@ exports.mpesaCallback = (req, res) => {
                                             AND status = 'pending'
                                         `;
 
+                db.query(
+                  activateSql,
+                  [payment.duration_days, payment.subscription_id],
+                  (err, activationResult) => {
+                    if (err) {
+                      console.error("Error activating subscription:", err);
 
-                                        db.query(
-                                            activateSql,
-                                            [
-                                                payment.duration_days,
+                      return db.rollback(() => {
+                        res.status(200).json({
+                          ResultCode: 0,
+                          ResultDesc: "Callback received.",
+                        });
+                      });
+                    }
 
-                                                payment.subscription_id
-                                            ],
-                                            (
-                                                err,
-                                                activationResult
-                                            ) => {
+                    if (activationResult.affectedRows === 0) {
+                      console.error(
+                        "Subscription could not be activated:",
+                        payment.subscription_id,
+                      );
 
-                                                if (err) {
+                      return db.rollback(() => {
+                        res.status(200).json({
+                          ResultCode: 0,
+                          ResultDesc: "Callback received.",
+                        });
+                      });
+                    }
 
-                                                    console.error(
-                                                        "Error activating subscription:",
-                                                        err
-                                                    );
+                    // =================================================
+                    // Cancel Previous Active Subscription(s)
+                    // =================================================
 
-                                                    return db.rollback(
-                                                        () => {
-
-                                                            res.status(200).json({
-                                                                ResultCode: 0,
-                                                                ResultDesc:
-                                                                    "Callback received."
-                                                            });
-
-                                                        }
-                                                    );
-
-                                                }
-
-
-                                                if (
-                                                    activationResult.affectedRows ===
-                                                    0
-                                                ) {
-
-                                                    console.error(
-                                                        "Subscription could not be activated:",
-                                                        payment.subscription_id
-                                                    );
-
-                                                    return db.rollback(
-                                                        () => {
-
-                                                            res.status(200).json({
-                                                                ResultCode: 0,
-                                                                ResultDesc:
-                                                                    "Callback received."
-                                                            });
-
-                                                        }
-                                                    );
-
-                                                }
-
-
-                                                // =================================================
-                                                // Cancel Previous Active Subscription(s)
-                                                // =================================================
-
-                                                const cancelPreviousSql = `
+                    const cancelPreviousSql = `
                                                     UPDATE subscriptions
 
                                                     SET
@@ -1428,146 +951,88 @@ exports.mpesaCallback = (req, res) => {
                                                     AND status = 'active'
                                                 `;
 
+                    db.query(
+                      cancelPreviousSql,
+                      [subscription.user_id, payment.subscription_id],
+                      (err) => {
+                        if (err) {
+                          console.error(
+                            "Error cancelling previous subscription:",
+                            err,
+                          );
 
-                                                db.query(
-                                                    cancelPreviousSql,
-                                                    [
-                                                        subscription.user_id,
+                          return db.rollback(() => {
+                            res.status(200).json({
+                              ResultCode: 0,
+                              ResultDesc: "Callback received.",
+                            });
+                          });
+                        }
 
-                                                        payment.subscription_id
-                                                    ],
-                                                    (
-                                                        err
-                                                    ) => {
+                        // =================================================
+                        // Commit Everything
+                        // =================================================
 
-                                                        if (err) {
+                        db.commit((err) => {
+                          if (err) {
+                            console.error(
+                              "Error committing M-Pesa transaction:",
+                              err,
+                            );
 
-                                                            console.error(
-                                                                "Error cancelling previous subscription:",
-                                                                err
-                                                            );
+                            return db.rollback(() => {
+                              res.status(200).json({
+                                ResultCode: 0,
+                                ResultDesc: "Callback received.",
+                              });
+                            });
+                          }
 
-                                                            return db.rollback(
-                                                                () => {
+                          console.log("M-Pesa payment completed successfully.");
 
-                                                                    res.status(200).json({
-                                                                        ResultCode: 0,
-                                                                        ResultDesc:
-                                                                            "Callback received."
-                                                                    });
+                          console.log("Payment ID:", payment.payment_id);
 
-                                                                }
-                                                            );
+                          console.log("M-Pesa Receipt:", mpesaReceiptNumber);
 
-                                                        }
+                          console.log("Amount:", callbackAmount);
 
+                          console.log("Phone:", callbackPhoneNumber);
 
-                                                        // =================================================
-                                                        // Commit Everything
-                                                        // =================================================
+                          console.log("Transaction Date:", transactionDate);
 
-                                                        db.commit(
-                                                            (
-                                                                err
-                                                            ) => {
+                          console.log(
+                            "Subscription activated:",
+                            payment.subscription_id,
+                          );
 
-                                                                if (err) {
+                          console.log(
+                            "Previous active subscription(s) cancelled for user:",
+                            subscription.user_id,
+                          );
 
-                                                                    console.error(
-                                                                        "Error committing M-Pesa transaction:",
-                                                                        err
-                                                                    );
-
-                                                                    return db.rollback(
-                                                                        () => {
-
-                                                                            res.status(200).json({
-                                                                                ResultCode: 0,
-                                                                                ResultDesc:
-                                                                                    "Callback received."
-                                                                            });
-
-                                                                        }
-                                                                    );
-
-                                                                }
-
-
-                                                                console.log(
-                                                                    "M-Pesa payment completed successfully."
-                                                                );
-
-                                                                console.log(
-                                                                    "Payment ID:",
-                                                                    payment.payment_id
-                                                                );
-
-                                                                console.log(
-                                                                    "M-Pesa Receipt:",
-                                                                    mpesaReceiptNumber
-                                                                );
-
-                                                                console.log(
-                                                                    "Amount:",
-                                                                    callbackAmount
-                                                                );
-
-                                                                console.log(
-                                                                    "Phone:",
-                                                                    callbackPhoneNumber
-                                                                );
-
-                                                                console.log(
-                                                                    "Transaction Date:",
-                                                                    transactionDate
-                                                                );
-
-                                                                console.log(
-                                                                    "Subscription activated:",
-                                                                    payment.subscription_id
-                                                                );
-
-                                                                console.log(
-                                                                    "Previous active subscription(s) cancelled for user:",
-                                                                    subscription.user_id
-                                                                );
-
-
-                                                                return res.status(200).json({
-                                                                    ResultCode: 0,
-                                                                    ResultDesc:
-                                                                        "Callback received successfully."
-                                                                });
-
-                                                            }
-                                                        );
-
-                                                    }
-                                                );
-
-                                            }
-                                        );
-
-                                    }
-                                );
-
-                            }
-                        );
-
-                    }
+                          return res.status(200).json({
+                            ResultCode: 0,
+                            ResultDesc: "Callback received successfully.",
+                          });
+                        });
+                      },
+                    );
+                  },
                 );
+              },
+            );
+          },
+        );
+      });
 
+      return;
+    }
 
-                return;
+    // =================================================
+    // Failed / Cancelled Payment
+    // =================================================
 
-            }
-
-
-            // =================================================
-            // Failed / Cancelled Payment
-            // =================================================
-
-            const updateFailedPaymentSql = `
+    const updateFailedPaymentSql = `
                 UPDATE payments
 
                 SET
@@ -1580,64 +1045,186 @@ exports.mpesaCallback = (req, res) => {
                 AND payment_status = 'pending'
             `;
 
+    db.query(
+      updateFailedPaymentSql,
+      [
+        merchantRequestId || null,
 
-            db.query(
-                updateFailedPaymentSql,
-                [
-                    merchantRequestId ||
-                        null,
+        checkoutRequestId,
 
-                    checkoutRequestId,
+        resultDesc || "M-Pesa payment failed.",
 
-                    resultDesc ||
-                        "M-Pesa payment failed.",
-
-                    checkoutRequestId
-                ],
-                (err) => {
-
-                    if (err) {
-
-                        console.error(
-                            "Error marking M-Pesa payment as failed:",
-                            err
-                        );
-
-                    } else {
-
-                        console.log(
-                            "M-Pesa payment failed:",
-                            resultDesc
-                        );
-
-                    }
-
-
-                    return res.status(200).json({
-                        ResultCode: 0,
-                        ResultDesc:
-                            "Callback received successfully."
-                    });
-
-                }
-            );
-
+        checkoutRequestId,
+      ],
+      (err) => {
+        if (err) {
+          console.error("Error marking M-Pesa payment as failed:", err);
+        } else {
+          console.log("M-Pesa payment failed:", resultDesc);
         }
-    );
 
+        return res.status(200).json({
+          ResultCode: 0,
+          ResultDesc: "Callback received successfully.",
+        });
+      },
+    );
+  });
 };
 
+exports.queryMpesaStkPush = async (req, res) => {
+  const payment_id = req.params.payment_id;
+  const user_id = req.user.user_id;
+
+  if (!payment_id) {
+    return res.status(400).json({
+      message: "payment_id is required.",
+    });
+  }
+
+  try {
+    // Find the payment belonging to this user
+    const paymentSql = `
+      SELECT
+        p.payment_id,
+        p.checkout_request_id,
+        p.payment_status,
+        s.user_id
+      FROM payments p
+      JOIN subscriptions s
+        ON p.subscription_id = s.subscription_id
+      WHERE p.payment_id = ?
+      AND s.user_id = ?
+      AND p.payment_method = 'mpesa'
+      LIMIT 1
+    `;
+
+    db.query(paymentSql, [payment_id, user_id], async (err, payments) => {
+      if (err) {
+        console.error("Payment lookup error:", err);
+        return res.status(500).json({
+          message: "Could not find payment.",
+        });
+      }
+
+      if (!payments.length) {
+        return res.status(404).json({
+          message: "Payment not found.",
+        });
+      }
+
+      const payment = payments[0];
+
+      if (!payment.checkout_request_id) {
+        return res.status(400).json({
+          message: "Checkout Request ID is missing.",
+        });
+      }
+
+      try {
+        const consumerKey = process.env.MPESA_CONSUMER_KEY;
+        const consumerSecret = process.env.MPESA_CONSUMER_SECRET;
+        const shortcode = process.env.MPESA_SHORTCODE;
+        const passkey = process.env.MPESA_PASSKEY;
+
+        if (!consumerKey || !consumerSecret || !shortcode || !passkey) {
+          return res.status(500).json({
+            message: "M-Pesa configuration is incomplete.",
+          });
+        }
+
+        // Get OAuth token
+        const credentials = Buffer.from(
+          `${consumerKey}:${consumerSecret}`,
+        ).toString("base64");
+
+        const tokenResponse = await fetch(
+          "https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials",
+          {
+            method: "GET",
+            headers: {
+              Authorization: `Basic ${credentials}`,
+            },
+          },
+        );
+
+        const tokenData = await tokenResponse.json();
+
+        if (!tokenResponse.ok || !tokenData.access_token) {
+          return res.status(502).json({
+            message: "Unable to obtain M-Pesa access token.",
+          });
+        }
+
+        // Generate timestamp
+        const now = new Date();
+
+        const timestamp =
+          now.getFullYear() +
+          String(now.getMonth() + 1).padStart(2, "0") +
+          String(now.getDate()).padStart(2, "0") +
+          String(now.getHours()).padStart(2, "0") +
+          String(now.getMinutes()).padStart(2, "0") +
+          String(now.getSeconds()).padStart(2, "0");
+
+        // Generate password
+        const password = Buffer.from(
+          `${shortcode}${passkey}${timestamp}`,
+        ).toString("base64");
+
+        // Send STK Push Query
+        const queryResponse = await fetch(
+          "https://sandbox.safaricom.co.ke/mpesa/stkpushquery/v1/query",
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${tokenData.access_token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              BusinessShortCode: shortcode,
+              Password: password,
+              Timestamp: timestamp,
+              CheckoutRequestID: payment.checkout_request_id,
+            }),
+          },
+        );
+
+        const queryData = await queryResponse.json();
+
+        console.log("M-Pesa STK Query response:", queryData);
+
+        return res.status(queryResponse.ok ? 200 : 502).json({
+          message: "M-Pesa transaction query completed.",
+          payment_id: payment.payment_id,
+          current_payment_status: payment.payment_status,
+          mpesa_query: queryData,
+        });
+      } catch (queryError) {
+        console.error("M-Pesa query error:", queryError);
+
+        return res.status(500).json({
+          message: "Failed to query M-Pesa transaction.",
+        });
+      }
+    });
+  } catch (error) {
+    console.error("STK Query error:", error);
+
+    return res.status(500).json({
+      message: "Internal server error.",
+    });
+  }
+};
 
 // =====================================================
 // Get My Payments
 // =====================================================
 
 exports.getMyPayments = (req, res) => {
+  const user_id = req.user.user_id;
 
-    const user_id = req.user.user_id;
-
-
-    const sql = `
+  const sql = `
         SELECT
 
             pay.payment_id,
@@ -1679,38 +1266,19 @@ exports.getMyPayments = (req, res) => {
         ORDER BY pay.payment_id DESC
     `;
 
+  db.query(sql, [user_id], (err, results) => {
+    if (err) {
+      console.error("Error fetching payments:", err);
 
-    db.query(
-        sql,
-        [user_id],
-        (err, results) => {
+      return res.status(500).json({
+        message: "Failed to fetch payments.",
+        error: err,
+      });
+    }
 
-            if (err) {
-
-                console.error(
-                    "Error fetching payments:",
-                    err
-                );
-
-                return res.status(500).json({
-                    message:
-                        "Failed to fetch payments.",
-                    error:
-                        err
-                });
-
-            }
-
-
-            res.status(200).json(
-                results
-            );
-
-        }
-    );
-
+    res.status(200).json(results);
+  });
 };
-
 
 // =====================================================
 // Update Payment Status
@@ -1718,60 +1286,31 @@ exports.getMyPayments = (req, res) => {
 // =====================================================
 
 exports.updatePaymentStatus = (req, res) => {
+  if (req.user.role !== "admin") {
+    return res.status(403).json({
+      message: "Access denied. Admins only.",
+    });
+  }
 
-    if (req.user.role !== "admin") {
+  const { paymentId } = req.params;
 
-        return res.status(403).json({
-            message:
-                "Access denied. Admins only."
-        });
+  const { payment_status } = req.body;
 
-    }
+  const allowedStatuses = ["pending", "completed", "failed", "refunded"];
 
+  if (!payment_status) {
+    return res.status(400).json({
+      message: "payment_status is required.",
+    });
+  }
 
-    const {
-        paymentId
-    } = req.params;
+  if (!allowedStatuses.includes(payment_status)) {
+    return res.status(400).json({
+      message: "Invalid payment status.",
+    });
+  }
 
-
-    const {
-        payment_status
-    } = req.body;
-
-
-    const allowedStatuses = [
-        "pending",
-        "completed",
-        "failed",
-        "refunded"
-    ];
-
-
-    if (!payment_status) {
-
-        return res.status(400).json({
-            message:
-                "payment_status is required."
-        });
-
-    }
-
-
-    if (
-        !allowedStatuses.includes(
-            payment_status
-        )
-    ) {
-
-        return res.status(400).json({
-            message:
-                "Invalid payment status."
-        });
-
-    }
-
-
-    const findPaymentSql = `
+  const findPaymentSql = `
         SELECT
 
             pay.payment_id,
@@ -1801,44 +1340,25 @@ exports.updatePaymentStatus = (req, res) => {
         WHERE pay.payment_id = ?
     `;
 
+  db.query(findPaymentSql, [paymentId], (err, payments) => {
+    if (err) {
+      console.error("Error finding payment:", err);
 
-    db.query(
-        findPaymentSql,
-        [paymentId],
-        (err, payments) => {
+      return res.status(500).json({
+        message: "Failed to find payment.",
+        error: err,
+      });
+    }
 
-            if (err) {
+    if (payments.length === 0) {
+      return res.status(404).json({
+        message: "Payment not found.",
+      });
+    }
 
-                console.error(
-                    "Error finding payment:",
-                    err
-                );
+    const payment = payments[0];
 
-                return res.status(500).json({
-                    message:
-                        "Failed to find payment.",
-                    error:
-                        err
-                });
-
-            }
-
-
-            if (payments.length === 0) {
-
-                return res.status(404).json({
-                    message:
-                        "Payment not found."
-                });
-
-            }
-
-
-            const payment =
-                payments[0];
-
-
-            const updateSql = `
+    const updateSql = `
                 UPDATE payments
 
                 SET payment_status = ?
@@ -1846,130 +1366,72 @@ exports.updatePaymentStatus = (req, res) => {
                 WHERE payment_id = ?
             `;
 
+    db.query(updateSql, [payment_status, paymentId], (err) => {
+      if (err) {
+        console.error("Error updating payment status:", err);
 
-            db.query(
-                updateSql,
-                [
-                    payment_status,
-                    paymentId
-                ],
-                (err) => {
+        return res.status(500).json({
+          message: "Failed to update payment status.",
+          error: err,
+        });
+      }
 
-                    if (err) {
+      if (payment_status === "completed") {
+        activateSubscription(
+          payment.subscription_id,
+          payment.duration_days,
+          (err, subscriptionResult) => {
+            if (err) {
+              return res.status(500).json({
+                message:
+                  "Payment was updated, but the subscription could not be activated.",
+                error: err,
+              });
+            }
 
-                        console.error(
-                            "Error updating payment status:",
-                            err
-                        );
+            return res.status(200).json({
+              message:
+                "Payment completed and subscription activated successfully.",
 
-                        return res.status(500).json({
-                            message:
-                                "Failed to update payment status.",
-                            error:
-                                err
-                        });
+              payment_id: Number(paymentId),
 
-                    }
+              subscription_id: payment.subscription_id,
 
+              user_id: payment.user_id,
 
-                    if (
-                        payment_status ===
-                        "completed"
-                    ) {
+              plan_name: payment.plan_name,
 
-                        activateSubscription(
-                            payment.subscription_id,
-                            payment.duration_days,
-                            (err, subscriptionResult) => {
+              amount: payment.amount,
 
-                                if (err) {
+              previous_status: payment.payment_status,
 
-                                    return res.status(500).json({
-                                        message:
-                                            "Payment was updated, but the subscription could not be activated.",
-                                        error:
-                                            err
-                                    });
+              payment_status: payment_status,
 
-                                }
+              subscription_activated: subscriptionResult.affectedRows > 0,
+            });
+          },
+        );
 
+        return;
+      }
 
-                                return res.status(200).json({
+      res.status(200).json({
+        message: "Payment status updated successfully.",
 
-                                    message:
-                                        "Payment completed and subscription activated successfully.",
+        payment_id: Number(paymentId),
 
-                                    payment_id:
-                                        Number(
-                                            paymentId
-                                        ),
+        subscription_id: payment.subscription_id,
 
-                                    subscription_id:
-                                        payment.subscription_id,
+        user_id: payment.user_id,
 
-                                    user_id:
-                                        payment.user_id,
+        plan_name: payment.plan_name,
 
-                                    plan_name:
-                                        payment.plan_name,
+        amount: payment.amount,
 
-                                    amount:
-                                        payment.amount,
+        previous_status: payment.payment_status,
 
-                                    previous_status:
-                                        payment.payment_status,
-
-                                    payment_status:
-                                        payment_status,
-
-                                    subscription_activated:
-                                        subscriptionResult
-                                            .affectedRows > 0
-
-                                });
-
-                            }
-                        );
-
-                        return;
-
-                    }
-
-
-                    res.status(200).json({
-
-                        message:
-                            "Payment status updated successfully.",
-
-                        payment_id:
-                            Number(
-                                paymentId
-                            ),
-
-                        subscription_id:
-                            payment.subscription_id,
-
-                        user_id:
-                            payment.user_id,
-
-                        plan_name:
-                            payment.plan_name,
-
-                        amount:
-                            payment.amount,
-
-                        previous_status:
-                            payment.payment_status,
-
-                        payment_status:
-                            payment_status
-
-                    });
-
-                }
-            );
-
-        }
-    );
-
+        payment_status: payment_status,
+      });
+    });
+  });
 };

@@ -7,10 +7,10 @@ const db = require("../config/db");
 */
 
 const createAgency = (agencyData, callback) => {
-
-    const sql = `
+  const sql = `
         INSERT INTO agency_profiles
         (
+            agency_id,
             user_id,
             company_name,
             registration_number,
@@ -22,28 +22,29 @@ const createAgency = (agencyData, callback) => {
             description,
             logo
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (
+            NEXTVAL(agency_profiles_id_seq),
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        )
     `;
 
-    db.query(
-        sql,
-        [
-            agencyData.user_id,
-            agencyData.company_name,
-            agencyData.registration_number,
-            agencyData.kra_pin,
-            agencyData.email,
-            agencyData.phone,
-            agencyData.county,
-            agencyData.address,
-            agencyData.description,
-            agencyData.logo
-        ],
-        callback
-    );
-
+  db.query(
+    sql,
+    [
+      agencyData.user_id,
+      agencyData.company_name,
+      agencyData.registration_number,
+      agencyData.kra_pin,
+      agencyData.email,
+      agencyData.phone,
+      agencyData.county,
+      agencyData.address,
+      agencyData.description,
+      agencyData.logo,
+    ],
+    callback,
+  );
 };
-
 
 /*
 |--------------------------------------------------------------------------
@@ -60,11 +61,13 @@ const createAgency = (agencyData, callback) => {
 */
 
 const getAllAgencies = (callback) => {
-    db.query(
-        `
+  db.query(
+    `
         SELECT
             agency_id,
             company_name,
+            email,
+            phone,
             county,
             address,
             description,
@@ -74,10 +77,9 @@ const getAllAgencies = (callback) => {
         WHERE is_verified = 1
         ORDER BY company_name ASC
         `,
-        callback
-    );
+    callback,
+  );
 };
-
 
 /*
 |--------------------------------------------------------------------------
@@ -86,19 +88,16 @@ const getAllAgencies = (callback) => {
 */
 
 const getAgencyById = (agencyId, callback) => {
-
-    db.query(
-        `
+  db.query(
+    `
         SELECT *
         FROM agency_profiles
         WHERE agency_id = ?
         `,
-        [agencyId],
-        callback
-    );
-
+    [agencyId],
+    callback,
+  );
 };
-
 
 /*
 |--------------------------------------------------------------------------
@@ -107,19 +106,16 @@ const getAgencyById = (agencyId, callback) => {
 */
 
 const getAgencyByUserId = (userId, callback) => {
-
-    db.query(
-        `
+  db.query(
+    `
         SELECT *
         FROM agency_profiles
         WHERE user_id = ?
         `,
-        [userId],
-        callback
-    );
-
+    [userId],
+    callback,
+  );
 };
-
 
 /*
 |--------------------------------------------------------------------------
@@ -128,8 +124,7 @@ const getAgencyByUserId = (userId, callback) => {
 */
 
 const updateAgency = (agencyId, agencyData, callback) => {
-
-    const sql = `
+  const sql = `
         UPDATE agency_profiles
         SET
             company_name = ?,
@@ -144,25 +139,23 @@ const updateAgency = (agencyId, agencyData, callback) => {
         WHERE agency_id = ?
     `;
 
-    db.query(
-        sql,
-        [
-            agencyData.company_name,
-            agencyData.registration_number,
-            agencyData.kra_pin,
-            agencyData.email,
-            agencyData.phone,
-            agencyData.county,
-            agencyData.address,
-            agencyData.description,
-            agencyData.logo,
-            agencyId
-        ],
-        callback
-    );
-
+  db.query(
+    sql,
+    [
+      agencyData.company_name,
+      agencyData.registration_number,
+      agencyData.kra_pin,
+      agencyData.email,
+      agencyData.phone,
+      agencyData.county,
+      agencyData.address,
+      agencyData.description,
+      agencyData.logo,
+      agencyId,
+    ],
+    callback,
+  );
 };
-
 
 /*
 |--------------------------------------------------------------------------
@@ -171,17 +164,15 @@ const updateAgency = (agencyId, agencyData, callback) => {
 */
 
 const deleteAgency = (agencyId, callback) => {
-
-    db.query(
-        `
+  db.query(
+    `
         DELETE
         FROM agency_profiles
         WHERE agency_id = ?
         `,
-        [agencyId],
-        callback
-    );
-
+    [agencyId],
+    callback,
+  );
 };
 
 /*
@@ -191,8 +182,7 @@ const deleteAgency = (agencyId, callback) => {
 */
 
 const getAgencyTechnicians = (agencyId, callback) => {
-
-    const sql = `
+  const sql = `
         SELECT
             tp.technician_id,
             tp.user_id,
@@ -222,14 +212,8 @@ const getAgencyTechnicians = (agencyId, callback) => {
         ORDER BY u.full_name ASC
     `;
 
-    db.query(
-        sql,
-        [agencyId],
-        callback
-    );
-
+  db.query(sql, [agencyId], callback);
 };
-
 
 /*
 |--------------------------------------------------------------------------
@@ -238,13 +222,11 @@ const getAgencyTechnicians = (agencyId, callback) => {
 */
 
 module.exports = {
-
-    createAgency,
-    getAllAgencies,
-    getAgencyById,
-    getAgencyByUserId,
-    getAgencyTechnicians,
-    updateAgency,
-    deleteAgency
-
+  createAgency,
+  getAllAgencies,
+  getAgencyById,
+  getAgencyByUserId,
+  getAgencyTechnicians,
+  updateAgency,
+  deleteAgency,
 };

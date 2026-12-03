@@ -1,13 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import {
-  ArrowLeft,
-  Mail,
-  Phone,
-  Lock,
-  Eye,
-  EyeOff,
-  User,
-} from "lucide-react";
+import { ArrowLeft, Mail, Phone, Lock, Eye, EyeOff, User } from "lucide-react";
 import { useState } from "react";
 import api from "../api";
 import "./AgencyRegister.css";
@@ -31,6 +23,9 @@ function AgencyRegister() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedPrivacyPolicy, setAcceptedPrivacyPolicy] = useState(false);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -57,6 +52,13 @@ function AgencyRegister() {
       return;
     }
 
+    if (!acceptedTerms || !acceptedPrivacyPolicy) {
+      setError(
+        "You must agree to the Terms of Service and acknowledge the Privacy Policy before registering.",
+      );
+      return;
+    }
+
     try {
       setLoading(true);
 
@@ -66,36 +68,32 @@ function AgencyRegister() {
         email: formData.email,
         password: formData.password,
         role: "agency",
+        accepted_terms: acceptedTerms,
+        accepted_privacy_policy: acceptedPrivacyPolicy,
       };
 
       const response = await api.post("/auth/register", registrationData);
 
-      console.log(
-        "Agency registration response:",
-        response.data
-      );
+      console.log("Agency registration response:", response.data);
 
       setSuccess(
-        "Agency account created successfully. Redirecting to login..."
+        "Agency account created successfully. Redirecting to login...",
       );
 
       setTimeout(() => {
         navigate("/login?role=agency");
       }, 1500);
     } catch (error) {
-      console.error(
-        "Agency registration error:",
-        error
-      );
+      console.error("Agency registration error:", error);
 
       if (error.response) {
         setError(
           error.response.data?.message ||
-            "Agency registration failed. Please try again."
+            "Agency registration failed. Please try again.",
         );
       } else {
         setError(
-          "Unable to connect to the server. Make sure the backend is running."
+          "Unable to connect to the server. Make sure the backend is running.",
         );
       }
     } finally {
@@ -105,87 +103,51 @@ function AgencyRegister() {
 
   return (
     <div className="agency-register-page">
-
       <div className="agency-register-card">
-
         {/* Back button */}
-        <Link
-          to="/role-selection"
-          className="agency-back-link"
-        >
+        <Link to="/role-selection" className="agency-back-link">
           <ArrowLeft size={18} />
           Back to Role Selection
         </Link>
 
         {/* Logo */}
         <div className="agency-register-logo">
-          <img
-            src={logo}
-            alt="ProQuire Logo"
-          />
+          <img src={logo} alt="ProQuire Logo" />
         </div>
 
         {/* Heading */}
         <div className="agency-register-heading">
+          <h1>Create Agency Account</h1>
 
-          <h1>
-            Create Agency Account
-          </h1>
-
-          <p>
-            Create your agency account to get started
-            with ProQuire.
-          </p>
-
+          <p>Create your agency account to get started with ProQuire.</p>
         </div>
 
         {/* Error */}
-        {error && (
-          <div className="agency-register-error">
-            {error}
-          </div>
-        )}
+        {error && <div className="agency-register-error">{error}</div>}
 
         {/* Success */}
-        {success && (
-          <div className="agency-register-success">
-            {success}
-          </div>
-        )}
+        {success && <div className="agency-register-success">{success}</div>}
 
-        <form
-          className="agency-register-form"
-          onSubmit={handleSubmit}
-        >
-
+        <form className="agency-register-form" onSubmit={handleSubmit}>
           {/* ================= CONTACT PERSON ================= */}
 
           <div className="agency-section-heading">
-
             <User size={18} />
 
             <div>
-              <h2>
-                Account Information
-              </h2>
+              <h2>Account Information</h2>
 
               <p>
-                Information for the person responsible
-                for this agency account
+                Information for the person responsible for this agency account
               </p>
             </div>
-
           </div>
 
           {/* Full Name */}
           <div className="agency-form-group">
-
-            <label htmlFor="fullName">
-              Contact Person Full Name
-            </label>
+            <label htmlFor="fullName">Contact Person Full Name</label>
 
             <div className="agency-input-wrapper">
-
               <User size={18} />
 
               <input
@@ -197,20 +159,14 @@ function AgencyRegister() {
                 onChange={handleChange}
                 required
               />
-
             </div>
-
           </div>
 
           {/* Email */}
           <div className="agency-form-group">
-
-            <label htmlFor="email">
-              Business Email Address
-            </label>
+            <label htmlFor="email">Business Email Address</label>
 
             <div className="agency-input-wrapper">
-
               <Mail size={18} />
 
               <input
@@ -222,20 +178,14 @@ function AgencyRegister() {
                 onChange={handleChange}
                 required
               />
-
             </div>
-
           </div>
 
           {/* Phone */}
           <div className="agency-form-group">
-
-            <label htmlFor="phone">
-              Business Phone Number
-            </label>
+            <label htmlFor="phone">Business Phone Number</label>
 
             <div className="agency-input-wrapper">
-
               <Phone size={18} />
 
               <input
@@ -247,46 +197,30 @@ function AgencyRegister() {
                 onChange={handleChange}
                 required
               />
-
             </div>
-
           </div>
 
           {/* ================= SECURITY ================= */}
 
           <div className="agency-section-heading">
-
             <Lock size={18} />
 
             <div>
-              <h2>
-                Account Security
-              </h2>
+              <h2>Account Security</h2>
 
-              <p>
-                Create a secure password for your account
-              </p>
+              <p>Create a secure password for your account</p>
             </div>
-
           </div>
 
           {/* Password */}
           <div className="agency-form-group">
-
-            <label htmlFor="password">
-              Password
-            </label>
+            <label htmlFor="password">Password</label>
 
             <div className="agency-input-wrapper">
-
               <Lock size={18} />
 
               <input
-                type={
-                  showPassword
-                    ? "text"
-                    : "password"
-                }
+                type={showPassword ? "text" : "password"}
                 id="password"
                 name="password"
                 placeholder="Enter password"
@@ -298,43 +232,23 @@ function AgencyRegister() {
               <button
                 type="button"
                 className="agency-password-toggle"
-                onClick={() =>
-                  setShowPassword(!showPassword)
-                }
-                aria-label={
-                  showPassword
-                    ? "Hide password"
-                    : "Show password"
-                }
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
               >
-                {showPassword ? (
-                  <EyeOff size={18} />
-                ) : (
-                  <Eye size={18} />
-                )}
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
-
             </div>
-
           </div>
 
           {/* Confirm Password */}
           <div className="agency-form-group">
-
-            <label htmlFor="confirmPassword">
-              Confirm Password
-            </label>
+            <label htmlFor="confirmPassword">Confirm Password</label>
 
             <div className="agency-input-wrapper">
-
               <Lock size={18} />
 
               <input
-                type={
-                  showConfirmPassword
-                    ? "text"
-                    : "password"
-                }
+                type={showConfirmPassword ? "text" : "password"}
                 id="confirmPassword"
                 name="confirmPassword"
                 placeholder="Confirm password"
@@ -346,41 +260,36 @@ function AgencyRegister() {
               <button
                 type="button"
                 className="agency-password-toggle"
-                onClick={() =>
-                  setShowConfirmPassword(
-                    !showConfirmPassword
-                  )
-                }
+                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                 aria-label={
-                  showConfirmPassword
-                    ? "Hide password"
-                    : "Show password"
+                  showConfirmPassword ? "Hide password" : "Show password"
                 }
               >
-                {showConfirmPassword ? (
-                  <EyeOff size={18} />
-                ) : (
-                  <Eye size={18} />
-                )}
+                {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
-
             </div>
-
           </div>
 
-          {/* Terms */}
+          {/* Terms of Service */}
           <label className="agency-terms">
-
             <input
               type="checkbox"
-              required
+              checked={acceptedTerms}
+              onChange={(e) => setAcceptedTerms(e.target.checked)}
             />
 
-            <span>
-              I agree to the ProQuire Terms and
-              Conditions.
-            </span>
+            <span>I agree to the ProQuire Terms and Conditions.</span>
+          </label>
 
+          {/* Privacy Policy */}
+          <label className="agency-terms">
+            <input
+              type="checkbox"
+              checked={acceptedPrivacyPolicy}
+              onChange={(e) => setAcceptedPrivacyPolicy(e.target.checked)}
+            />
+
+            <span>I acknowledge and accept the ProQuire Privacy Policy.</span>
           </label>
 
           {/* Submit */}
@@ -389,41 +298,24 @@ function AgencyRegister() {
             className="agency-register-submit"
             disabled={loading}
           >
-            {loading
-              ? "Creating Account..."
-              : "Create Agency Account"}
+            {loading ? "Creating Account..." : "Create Agency Account"}
           </button>
-
         </form>
 
         {/* Login */}
         <div className="agency-login-link">
+          <span>Already have an agency account?</span>
 
-          <span>
-            Already have an agency account?
-          </span>
-
-          <Link to="/login?role=agency">
-            Log in
-          </Link>
-
+          <Link to="/login?role=agency">Log in</Link>
         </div>
 
         {/* Footer */}
         <div className="agency-register-footer">
+          <span>ProQuire</span>
 
-          <span>
-            ProQuire
-          </span>
-
-          <span>
-            Professional Service Marketplace
-          </span>
-
+          <span>Professional Service Marketplace</span>
         </div>
-
       </div>
-
     </div>
   );
 }

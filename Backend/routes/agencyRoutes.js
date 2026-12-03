@@ -16,7 +16,7 @@ const upload = require("../middleware/uploadMiddleware");
 router.post(
   "/",
   verifyToken,
-  upload.single("logo"),
+  upload.uploadMemory.single("logo"),
   agencyController.createAgency,
 );
 
@@ -110,7 +110,7 @@ router.get("/:id", agencyController.getAgencyById);
 router.put(
   "/:id",
   verifyToken,
-  upload.single("logo"),
+  upload.uploadMemory.single("logo"),
   agencyController.updateAgency,
 );
 

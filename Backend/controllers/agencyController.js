@@ -36,19 +36,11 @@ const createAgency = (req, res) => {
       });
     }
 
-    /*
-            |--------------------------------------------------------------------------
-            | Get contact details from users table
-            |--------------------------------------------------------------------------
-            */
-
     const userSql = `
-                SELECT
-                    email,
-                    phone
-                FROM users
-                WHERE user_id = ?
-            `;
+      SELECT email, phone
+      FROM users
+      WHERE user_id = ?
+    `;
 
     db.query(userSql, [req.user.user_id], (userErr, userResults) => {
       if (userErr) {
@@ -66,50 +58,93 @@ const createAgency = (req, res) => {
 
       const user = userResults[0];
 
-      /*
-                    |--------------------------------------------------------------------------
-                    | Create agency profile
-                    |--------------------------------------------------------------------------
-                    */
+      // Upload logo to Supabase, then create agency profile
+      (async () => {
+        try {
+          const logoUrl = req.file
+            ? await uploadAgencyLogo(req.file, req.user.user_id)
+            : null;
 
-      const agencyData = {
-        user_id: req.user.user_id,
+          const agencyData = {
+            user_id: req.user.user_id,
+            company_name: req.body.company_name,
+            registration_number: req.body.registration_number,
+            kra_pin: req.body.kra_pin,
+            email: user.email,
+            phone: user.phone,
+            county: req.body.county,
+            address: req.body.address,
+            description: req.body.description,
+            logo: logoUrl,
+          };
 
-        company_name: req.body.company_name,
+          agencyModel.createAgency(agencyData, (err, result) => {
+            if (err) {
+              return res.status(500).json({
+                message: "Failed to create agency profile.",
+                error: err,
+              });
+            }
 
-        registration_number: req.body.registration_number,
+            return res.status(201).json({
+              message: "Agency profile created successfully.",
+              agency_id: result.insertId,
+              logo: logoUrl,
+            });
+          });
+        } catch (error) {
+          console.error("Agency creation error:", error);
 
-        kra_pin: req.body.kra_pin,
-
-        email: user.email,
-
-        phone: user.phone,
-
-        county: req.body.county,
-
-        address: req.body.address,
-
-        description: req.body.description,
-
-        logo: req.file ? req.file.path : null,
-      };
-
-      agencyModel.createAgency(agencyData, (err, result) => {
-        if (err) {
           return res.status(500).json({
-            message: "Failed to create agency profile.",
-            error: err,
+            message: error.message || "Failed to upload agency logo.",
           });
         }
-
-        res.status(201).json({
-          message: "Agency profile created successfully.",
-
-          agency_id: result.insertId,
-        });
-      });
+      })();
     });
   });
+};
+
+const uploadAgencyLogo = async (file, userId) => {
+  if (!file) return null;
+
+  const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+  if (!allowedTypes.includes(file.mimetype)) {
+    throw new Error("Only JPG, PNG and WEBP logos are allowed.");
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error("Agency logo must not exceed 5 MB.");
+  }
+
+  const extensionMap = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+  };
+
+  const extension = extensionMap[file.mimetype];
+
+  const filePath = `agency-logos/${userId}/logo-${Date.now()}.${extension}`;
+
+  const { error } = await supabase.storage
+    .from("proquire-public")
+    .upload(filePath, file.buffer, {
+      contentType: file.mimetype,
+      cacheControl: "3600",
+      upsert: false,
+    });
+
+  if (error) {
+    console.error("Agency logo upload error:", error);
+    throw new Error("Unable to upload agency logo.");
+  }
+
+  const { data } = supabase.storage
+    .from("proquire-public")
+    .getPublicUrl(filePath);
+
+  return data.publicUrl;
 };
 
 /*
@@ -194,25 +229,17 @@ const updateAgency = (req, res) => {
       });
     }
 
-    if (result[0].user_id !== req.user.user_id) {
+    if (String(result[0].user_id) !== String(req.user.user_id)) {
       return res.status(403).json({
         message: "You are not allowed to update this agency.",
       });
     }
 
-    /*
-            |--------------------------------------------------------------------------
-            | Get current user contact details
-            |--------------------------------------------------------------------------
-            */
-
     const userSql = `
-                SELECT
-                    email,
-                    phone
-                FROM users
-                WHERE user_id = ?
-            `;
+      SELECT email, phone
+      FROM users
+      WHERE user_id = ?
+    `;
 
     db.query(userSql, [req.user.user_id], (userErr, userResults) => {
       if (userErr) {
@@ -230,35 +257,43 @@ const updateAgency = (req, res) => {
 
       const user = userResults[0];
 
-      const agencyData = {
-        company_name: req.body.company_name,
+      // Upload a new logo only when one was selected
+      (async () => {
+        try {
+          const logoUrl = req.file
+            ? await uploadAgencyLogo(req.file, req.user.user_id)
+            : result[0].logo;
 
-        registration_number: req.body.registration_number,
+          const agencyData = {
+            company_name: req.body.company_name,
+            registration_number: req.body.registration_number,
+            kra_pin: req.body.kra_pin,
+            email: user.email,
+            phone: user.phone,
+            county: req.body.county,
+            address: req.body.address,
+            description: req.body.description,
+            logo: logoUrl,
+          };
 
-        kra_pin: req.body.kra_pin,
+          agencyModel.updateAgency(req.params.id, agencyData, (err) => {
+            if (err) {
+              return res.status(500).json(err);
+            }
 
-        email: user.email,
+            return res.json({
+              message: "Agency updated successfully.",
+              logo: logoUrl,
+            });
+          });
+        } catch (error) {
+          console.error("Agency update error:", error);
 
-        phone: user.phone,
-
-        county: req.body.county,
-
-        address: req.body.address,
-
-        description: req.body.description,
-
-        logo: req.file ? req.file.path : result[0].logo,
-      };
-
-      agencyModel.updateAgency(req.params.id, agencyData, (err) => {
-        if (err) {
-          return res.status(500).json(err);
+          return res.status(500).json({
+            message: error.message || "Failed to upload agency logo.",
+          });
         }
-
-        res.json({
-          message: "Agency updated successfully.",
-        });
-      });
+      })();
     });
   });
 };

@@ -1156,29 +1156,17 @@ exports.createProfile = (req, res) => {
     agency_id,
   } = req.body;
 
-  /*
-    |--------------------------------------------------------------------------
-    | Validate agency selection
-    |--------------------------------------------------------------------------
-    */
-
   if (employment_type === "Agency" && !agency_id) {
     return res.status(400).json({
       message: "Please select an agency.",
     });
   }
 
-  /*
-    |--------------------------------------------------------------------------
-    | Check if technician profile already exists
-    |--------------------------------------------------------------------------
-    */
-
   const checkSql = `
-        SELECT technician_id
-        FROM technician_profiles
-        WHERE user_id = ?
-    `;
+    SELECT technician_id
+    FROM technician_profiles
+    WHERE user_id = ?
+  `;
 
   db.query(checkSql, [user_id], (checkErr, checkResults) => {
     if (checkErr) {
@@ -1194,28 +1182,26 @@ exports.createProfile = (req, res) => {
       });
     }
 
-    /*
-            |--------------------------------------------------------------------------
-            | Create technician profile
-            |--------------------------------------------------------------------------
-            */
-
-    const insertSql = `
-                INSERT INTO technician_profiles
-                (
-                    user_id,
-                    category_id,
-                    bio,
-                    years_experience,
-                    location,
-                    employment_type,
-                    agency_id
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-            `;
+    const sql = `
+      INSERT INTO technician_profiles
+      (
+        technician_id,
+        user_id,
+        category_id,
+        bio,
+        years_experience,
+        location,
+        employment_type,
+        agency_id
+      )
+      VALUES (
+        NEXTVAL(technician_profiles_id_seq),
+        ?, ?, ?, ?, ?, ?, ?
+      )
+    `;
 
     db.query(
-      insertSql,
+      sql,
       [
         user_id,
         category_id,
@@ -1233,9 +1219,8 @@ exports.createProfile = (req, res) => {
           });
         }
 
-        res.status(201).json({
+        return res.status(201).json({
           message: "Technician profile created successfully",
-
           technician_id: result.insertId,
         });
       },
