@@ -270,7 +270,7 @@ function AgencyRegister() {
             </div>
           </div>
 
-          {/* Terms of Service */}
+          {/* Terms and Conditions */}
           <label className="agency-terms">
             <input
               type="checkbox"
@@ -278,7 +278,13 @@ function AgencyRegister() {
               onChange={(e) => setAcceptedTerms(e.target.checked)}
             />
 
-            <span>I agree to the ProQuire Terms and Conditions.</span>
+            <span>
+              I agree to the ProQuire{" "}
+              <Link to="/terms-of-service" target="_blank">
+                Terms and Conditions
+              </Link>
+              .
+            </span>
           </label>
 
           {/* Privacy Policy */}
@@ -289,7 +295,13 @@ function AgencyRegister() {
               onChange={(e) => setAcceptedPrivacyPolicy(e.target.checked)}
             />
 
-            <span>I acknowledge and accept the ProQuire Privacy Policy.</span>
+            <span>
+              I acknowledge and accept the ProQuire{" "}
+              <Link to="/privacy-policy" target="_blank">
+                Privacy Policy
+              </Link>
+              .
+            </span>
           </label>
 
           {/* Submit */}

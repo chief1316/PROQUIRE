@@ -109,6 +109,40 @@ function formatTime(time) {
   });
 }
 
+const getLocalDateString = (date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
+const getCalendarDays = (month) => {
+  const year = month.getFullYear();
+  const monthIndex = month.getMonth();
+
+  const firstDay = new Date(year, monthIndex, 1);
+  const startDate = new Date(year, monthIndex, 1 - firstDay.getDay());
+
+  return Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(startDate);
+    date.setDate(startDate.getDate() + index);
+    return date;
+  });
+};
+
+const isTechnicianWorkingOnDate = (date, schedule) => {
+  const selectedDay = date
+    .toLocaleDateString("en-US", { weekday: "long" })
+    .slice(0, 3)
+    .toLowerCase();
+
+  return schedule.some(
+    (item) =>
+      String(item.available_day).slice(0, 3).toLowerCase() === selectedDay,
+  );
+};
+
 function ClientDashboard() {
   const navigate = useNavigate();
   const token = getToken();
@@ -167,6 +201,32 @@ function ClientDashboard() {
 
   const [menuOpen, setMenuOpen] = useState(false);
 
+  const [agencySpecialisations, setAgencySpecialisations] = useState([]);
+  const [agencySpecialisationsLoading, setAgencySpecialisationsLoading] =
+    useState(false);
+  const [agencySpecialisationsError, setAgencySpecialisationsError] =
+    useState("");
+
+  const [agencyTechnicians, setAgencyTechnicians] = useState([]);
+  const [agencyTechniciansLoading, setAgencyTechniciansLoading] =
+    useState(false);
+  const [agencyTechniciansError, setAgencyTechniciansError] = useState("");
+
+  const [selectedAgencyTechnician, setSelectedAgencyTechnician] =
+    useState(null);
+  const [agencyTechnicianAvailability, setAgencyTechnicianAvailability] =
+    useState([]);
+  const [
+    agencyTechnicianAvailabilityLoading,
+    setAgencyTechnicianAvailabilityLoading,
+  ] = useState(false);
+  const [
+    agencyTechnicianAvailabilityError,
+    setAgencyTechnicianAvailabilityError,
+  ] = useState("");
+
+  const [calendarMonth, setCalendarMonth] = useState(new Date());
+
   // --------------------------------------------------
   // REVIEW STATE
   // --------------------------------------------------
@@ -193,6 +253,25 @@ function ClientDashboard() {
 
   const [profileError, setProfileError] = useState("");
   const [profileSuccess, setProfileSuccess] = useState("");
+
+  const selectedAgencyDateAvailability = serviceDate
+    ? agencyTechnicianAvailability.filter((item) => {
+        const selectedDate = new Date(`${serviceDate}T00:00:00`);
+
+        const selectedDay = selectedDate
+          .toLocaleDateString("en-US", { weekday: "long" })
+          .slice(0, 3)
+          .toLowerCase();
+
+        return (
+          String(item.available_day).slice(0, 3).toLowerCase() === selectedDay
+        );
+      })
+    : [];
+
+  const agencyAvailableTimeSlots = generateTimeSlots(
+    selectedAgencyDateAvailability,
+  );
 
   // Determines whether the client already has a profile.
   const [profileExists, setProfileExists] = useState(false);
@@ -324,6 +403,96 @@ function ClientDashboard() {
       cancelled = true;
     };
   }, [selectedTechnician, serviceDate]);
+
+  useEffect(() => {
+    if (!selectedAgency?.agency_id) return;
+
+    const fetchAgencySpecialisations = async () => {
+      setAgencySpecialisationsLoading(true);
+      setAgencySpecialisationsError("");
+
+      try {
+        const response = await api.get(
+          `/agencies/technicians/${selectedAgency.agency_id}/specialisations`,
+        );
+
+        setAgencySpecialisations(response.data);
+      } catch (error) {
+        console.error("Error loading agency specialisations:", error);
+        setAgencySpecialisationsError(
+          "Unable to load this agency's services. Please try again.",
+        );
+      } finally {
+        setAgencySpecialisationsLoading(false);
+      }
+    };
+
+    fetchAgencySpecialisations();
+  }, [selectedAgency]);
+
+  useEffect(() => {
+    if (!selectedAgency?.agency_id || !selectedServiceCategory) {
+      setAgencyTechnicians([]);
+      setSelectedAgencyTechnician(null);
+      return;
+    }
+
+    const fetchAgencyTechnicians = async () => {
+      setAgencyTechniciansLoading(true);
+      setAgencyTechniciansError("");
+      setAgencyTechnicians([]);
+      setSelectedAgencyTechnician(null);
+      setAgencyTechnicianAvailability([]);
+
+      try {
+        const response = await api.get(
+          `/agencies/technicians/${selectedAgency.agency_id}/by-category/${selectedServiceCategory}`,
+        );
+
+        setAgencyTechnicians(response.data);
+      } catch (error) {
+        console.error("Error loading agency technicians:", error);
+        setAgencyTechniciansError(
+          "Unable to load technicians for this service.",
+        );
+      } finally {
+        setAgencyTechniciansLoading(false);
+      }
+    };
+
+    fetchAgencyTechnicians();
+  }, [selectedAgency, selectedServiceCategory]);
+
+  useEffect(() => {
+    if (!selectedAgencyTechnician?.technician_id) {
+      setAgencyTechnicianAvailability([]);
+      return;
+    }
+
+    const fetchAgencyTechnicianAvailability = async () => {
+      setAgencyTechnicianAvailabilityLoading(true);
+      setAgencyTechnicianAvailabilityError("");
+      setAgencyTechnicianAvailability([]);
+
+      try {
+        const response = await api.get(
+          `/availability/technician/${selectedAgencyTechnician.technician_id}`,
+        );
+
+        setAgencyTechnicianAvailability(response.data);
+      } catch (error) {
+        console.error("Error loading agency technician availability:", error);
+
+        setAgencyTechnicianAvailabilityError(
+          "Unable to load this technician's weekly schedule.",
+        );
+      } finally {
+        setAgencyTechnicianAvailabilityLoading(false);
+      }
+    };
+
+    fetchAgencyTechnicianAvailability();
+  }, [selectedAgencyTechnician]);
 
   // --------------------------------------------------
   // LOAD TECHNICIANS AND CATEGORIES
@@ -747,6 +916,7 @@ function ClientDashboard() {
   const openAgencyRequestForm = (agency) => {
     setSelectedAgency(agency);
     setSelectedTechnician(null);
+    setSelectedAgencyTechnician(null);
 
     setDescription("");
     setAddress("");
@@ -754,6 +924,14 @@ function ClientDashboard() {
     setServiceTime("");
 
     setSelectedServiceCategory("");
+
+    setAgencySpecialisations([]);
+    setAgencySpecialisationsError("");
+    setAgencyTechnicians([]);
+    setAgencyTechniciansError("");
+    setAgencyTechnicianAvailability([]);
+    setAgencyTechnicianAvailabilityError("");
+
     setAgencyAvailability(null);
     setAgencyAvailabilityLoading(false);
     setAgencyAvailabilityError("");
@@ -805,42 +983,74 @@ function ClientDashboard() {
   // SUBMIT SERVICE REQUEST
   // --------------------------------------------------
 
-  // --------------------------------------------------
-  // SUBMIT SERVICE REQUEST
-  // --------------------------------------------------
-
   const submitServiceRequest = async (event) => {
     event.preventDefault();
 
-    if (!selectedTechnician && !selectedAgency) return;
+    if (submitting) return;
 
-    // Agency requests require a confirmed matching technician
+    if (!selectedTechnician && !selectedAgency) {
+      setRequestError("Please select an agency or technician.");
+      return;
+    }
+
+    // Validate agency booking
     if (selectedAgency) {
       if (!selectedServiceCategory) {
         setRequestError("Please select a service category.");
         return;
       }
 
-      if (agencyAvailabilityLoading) {
-        setRequestError("Please wait while we check agency availability.");
+      if (!selectedAgencyTechnician) {
+        setRequestError("Please select a technician.");
         return;
       }
 
-      if (agencyAvailabilityError) {
+      if (agencyTechniciansLoading || agencyTechnicianAvailabilityLoading) {
+        setRequestError("Please wait while we load technician availability.");
+        return;
+      }
+
+      if (agencyTechniciansError || agencyTechnicianAvailabilityError) {
         setRequestError(
-          "Unable to verify agency availability. Please try again.",
+          "Unable to verify technician availability. Please try again.",
         );
         return;
       }
 
-      if (!agencyAvailability?.available) {
+      const technicianStillAvailable = agencyTechnicians.some(
+        (item) =>
+          String(item.technician_id) ===
+          String(selectedAgencyTechnician.technician_id),
+      );
+
+      if (!technicianStillAvailable) {
+        setRequestError("Please select a valid agency technician.");
+        return;
+      }
+
+      if (agencyTechnicianAvailability.length === 0) {
         setRequestError(
-          "This agency does not have a technician in the selected category. Please choose another agency.",
+          "This technician has not configured their availability.",
         );
+        return;
+      }
+
+      if (!agencyAvailableTimeSlots.includes(serviceTime)) {
+        setRequestError("Please select a valid appointment time.");
+        return;
+      }
+
+      const categoryExists = agencySpecialisations.some(
+        (item) => String(item.category_id) === String(selectedServiceCategory),
+      );
+
+      if (!categoryExists) {
+        setRequestError("Please select a valid service category.");
         return;
       }
     }
 
+    // Validate required fields
     if (
       !description.trim() ||
       !address.trim() ||
@@ -851,7 +1061,7 @@ function ClientDashboard() {
       return;
     }
 
-    // Technician requests require confirmed availability.
+    // Preserve independent technician validation
     if (
       selectedTechnician &&
       (availabilityLoading || technicianAvailability.length === 0)
@@ -867,14 +1077,18 @@ function ClientDashboard() {
     setSuccess("");
 
     try {
-      const selectedCategoryName = categories.find(
-        (item) => String(item.category_id) === String(selectedServiceCategory),
-      )?.category_name;
+      const selectedCategoryName = selectedAgency
+        ? agencySpecialisations.find(
+            (item) =>
+              String(item.category_id) === String(selectedServiceCategory),
+          )?.category_name
+        : null;
 
       const requestData = {
         service_description: selectedAgency
           ? `Service category: ${selectedCategoryName}\n\n${description.trim()}`
           : description.trim(),
+
         service_address: address.trim(),
         service_date: serviceDate,
         service_time: serviceTime,
@@ -886,18 +1100,29 @@ function ClientDashboard() {
 
       if (selectedAgency) {
         requestData.agency_id = selectedAgency.agency_id;
+        requestData.technician_id = selectedAgencyTechnician.technician_id;
         requestData.category_id = selectedServiceCategory;
       }
 
-      await api.post(`/service-requests`, requestData, authConfig);
+      await api.post("/service-requests", requestData, authConfig);
 
+      // Reset form selections
       setSelectedTechnician(null);
       setSelectedAgency(null);
+      setSelectedAgencyTechnician(null);
+      setSelectedServiceCategory("");
+      setAgencySpecialisations([]);
+      setAgencyTechnicians([]);
+      setAgencyTechnicianAvailability([]);
+      setDescription("");
+      setAddress("");
+      setServiceDate("");
+      setServiceTime("");
+      setRequestError("");
 
       setSuccess("Your service request has been submitted successfully.");
 
       setActiveTab("requests");
-
       fetchRequests();
     } catch (err) {
       console.error("Service request error:", err);
@@ -1919,59 +2144,134 @@ function ClientDashboard() {
               onSubmit={submitServiceRequest}
             >
               {selectedAgency && (
-                <div className="client-form-group">
-                  <label htmlFor="agency-service-category">
-                    Select the service you need
-                  </label>
+                <>
+                  <div className="client-form-group">
+                    <label htmlFor="agency-service-category">
+                      Select the service you need
+                    </label>
 
-                  <select
-                    id="agency-service-category"
-                    value={selectedServiceCategory}
-                    onChange={(event) => {
-                      const categoryId = event.target.value;
+                    {agencySpecialisationsLoading ? (
+                      <p>Loading agency services...</p>
+                    ) : agencySpecialisationsError ? (
+                      <div className="client-error">
+                        {agencySpecialisationsError}
+                      </div>
+                    ) : agencySpecialisations.length === 0 ? (
+                      <p>
+                        This agency currently has no verified services
+                        available.
+                      </p>
+                    ) : (
+                      <select
+                        id="agency-service-category"
+                        value={selectedServiceCategory}
+                        onChange={(event) => {
+                          setSelectedServiceCategory(event.target.value);
+                          setSelectedAgencyTechnician(null);
+                          setAgencyTechnicianAvailability([]);
+                          setServiceDate("");
+                          setServiceTime("");
+                          setRequestError("");
+                        }}
+                        required
+                      >
+                        <option value="">Choose a service</option>
 
-                      setSelectedServiceCategory(categoryId);
-                      setServiceTime("");
-                      setRequestError("");
+                        {agencySpecialisations.map((item) => (
+                          <option
+                            key={item.category_id}
+                            value={item.category_id}
+                          >
+                            {item.category_name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
 
-                      checkAgencyAvailability(categoryId);
-                    }}
-                    required
-                  >
-                    <option value="">Choose a service category</option>
+                  {selectedServiceCategory && (
+                    <div className="client-form-group">
+                      <label htmlFor="agency-technician">
+                        Select a technician
+                      </label>
 
-                    {categories.map((item) => (
-                      <option key={item.category_id} value={item.category_id}>
-                        {item.category_name}
-                      </option>
-                    ))}
-                  </select>
+                      {agencyTechniciansLoading ? (
+                        <p>Loading available technicians...</p>
+                      ) : agencyTechniciansError ? (
+                        <div className="client-error">
+                          {agencyTechniciansError}
+                        </div>
+                      ) : agencyTechnicians.length === 0 ? (
+                        <p>
+                          No verified technicians are currently available for
+                          this service.
+                        </p>
+                      ) : (
+                        <select
+                          id="agency-technician"
+                          value={selectedAgencyTechnician?.technician_id || ""}
+                          onChange={(event) => {
+                            const technician = agencyTechnicians.find(
+                              (item) =>
+                                String(item.technician_id) ===
+                                event.target.value,
+                            );
 
-                  {agencyAvailabilityLoading && (
-                    <p className="agency-availability-message agency-availability-loading">
-                      Checking agency technicians...
-                    </p>
+                            setSelectedAgencyTechnician(technician || null);
+                            setServiceDate("");
+                            setServiceTime("");
+                            setAgencyTechnicianAvailability([]);
+                            setRequestError("");
+                          }}
+                          required
+                        >
+                          <option value="">Choose a technician</option>
+
+                          {agencyTechnicians.map((technician) => (
+                            <option
+                              key={technician.technician_id}
+                              value={technician.technician_id}
+                            >
+                              {technician.full_name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
                   )}
+                </>
+              )}
+              {selectedAgencyTechnician && (
+                <div className="client-availability-section">
+                  <label>Technician's weekly schedule</label>
 
-                  {!agencyAvailabilityLoading &&
-                    agencyAvailability?.available === true && (
-                      <p className="agency-availability-message agency-availability-success">
-                        ✓ This agency has a technician in this category.
-                      </p>
-                    )}
-
-                  {!agencyAvailabilityLoading &&
-                    agencyAvailability?.available === false && (
-                      <p className="agency-availability-message agency-availability-unavailable">
-                        ✕ This agency does not currently have a technician in
-                        this category.
-                      </p>
-                    )}
-
-                  {agencyAvailabilityError && (
-                    <p style={{ color: "red", marginTop: "8px" }}>
-                      {agencyAvailabilityError}
+                  {agencyTechnicianAvailabilityLoading ? (
+                    <p>Loading weekly schedule...</p>
+                  ) : agencyTechnicianAvailabilityError ? (
+                    <div className="client-error">
+                      {agencyTechnicianAvailabilityError}
+                    </div>
+                  ) : agencyTechnicianAvailability.length === 0 ? (
+                    <p>
+                      This technician has not set a weekly availability
+                      schedule.
                     </p>
+                  ) : (
+                    <div className="agency-weekly-schedule">
+                      {agencyTechnicianAvailability.map((item) => (
+                        <div
+                          className="agency-schedule-row"
+                          key={item.availability_id}
+                        >
+                          <strong>{item.available_day}</strong>
+
+                          <span>
+                            {formatTime(item.available_from)} –{" "}
+                            {formatTime(item.available_to)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
               )}
@@ -1997,30 +2297,134 @@ function ClientDashboard() {
                 />
               </label>
 
-              <label>
-                Preferred service date
-                <input
-                  type="date"
-                  min={(() => {
-                    const today = new Date();
+              {selectedAgency ? (
+                selectedAgencyTechnician && (
+                  <div className="client-form-group">
+                    <label>Choose your preferred service date</label>
 
-                    const year = today.getFullYear();
+                    {agencyTechnicianAvailabilityLoading ? (
+                      <p>Loading available dates...</p>
+                    ) : agencyTechnicianAvailabilityError ? (
+                      <div className="client-error">
+                        {agencyTechnicianAvailabilityError}
+                      </div>
+                    ) : agencyTechnicianAvailability.length === 0 ? (
+                      <p>This technician has no working days configured.</p>
+                    ) : (
+                      <div className="agency-calendar">
+                        <div className="agency-calendar-header">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCalendarMonth(
+                                new Date(
+                                  calendarMonth.getFullYear(),
+                                  calendarMonth.getMonth() - 1,
+                                  1,
+                                ),
+                              )
+                            }
+                            aria-label="Previous month"
+                          >
+                            ‹
+                          </button>
 
-                    const month = String(today.getMonth() + 1).padStart(2, "0");
+                          <strong>
+                            {calendarMonth.toLocaleDateString("en-US", {
+                              month: "long",
+                              year: "numeric",
+                            })}
+                          </strong>
 
-                    const day = String(today.getDate()).padStart(2, "0");
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCalendarMonth(
+                                new Date(
+                                  calendarMonth.getFullYear(),
+                                  calendarMonth.getMonth() + 1,
+                                  1,
+                                ),
+                              )
+                            }
+                            aria-label="Next month"
+                          >
+                            ›
+                          </button>
+                        </div>
 
-                    return `${year}-${month}-${day}`;
-                  })()}
-                  value={serviceDate}
-                  onChange={(event) => {
-                    setServiceDate(event.target.value);
-                    setServiceTime("");
-                    setRequestError("");
-                  }}
-                  required
-                />
-              </label>
+                        <div className="agency-calendar-grid">
+                          {[
+                            "Sun",
+                            "Mon",
+                            "Tue",
+                            "Wed",
+                            "Thu",
+                            "Fri",
+                            "Sat",
+                          ].map((day) => (
+                            <div className="agency-calendar-weekday" key={day}>
+                              {day}
+                            </div>
+                          ))}
+
+                          {getCalendarDays(calendarMonth).map((date) => {
+                            const dateKey = getLocalDateString(date);
+                            const today = getLocalDateString(new Date());
+                            const isCurrentMonth =
+                              date.getMonth() === calendarMonth.getMonth();
+                            const isPastDate = dateKey < today;
+                            const isWorkingDay = isTechnicianWorkingOnDate(
+                              date,
+                              agencyTechnicianAvailability,
+                            );
+
+                            const disabled =
+                              !isCurrentMonth || isPastDate || !isWorkingDay;
+
+                            return (
+                              <button
+                                type="button"
+                                key={dateKey}
+                                disabled={disabled}
+                                className={`agency-calendar-day ${
+                                  serviceDate === dateKey ? "selected" : ""
+                                } ${!isCurrentMonth ? "outside-month" : ""}`}
+                                onClick={() => {
+                                  setServiceDate(dateKey);
+                                  setServiceTime("");
+                                  setRequestError("");
+                                }}
+                              >
+                                {date.getDate()}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <p className="agency-calendar-note">
+                          Only the technician's working days can be selected.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )
+              ) : (
+                <label>
+                  Preferred service date
+                  <input
+                    type="date"
+                    min={getLocalDateString(new Date())}
+                    value={serviceDate}
+                    onChange={(event) => {
+                      setServiceDate(event.target.value);
+                      setServiceTime("");
+                      setRequestError("");
+                    }}
+                    required
+                  />
+                </label>
+              )}
 
               {/* AVAILABLE APPOINTMENT TIMES */}
 
@@ -2071,19 +2475,41 @@ function ClientDashboard() {
                 </div>
               )}
 
-              {selectedAgency && serviceDate && (
-                <label>
-                  Preferred service time
-                  <input
-                    type="time"
-                    value={serviceTime}
-                    onChange={(event) => {
-                      setServiceTime(event.target.value);
-                      setRequestError("");
-                    }}
-                    required
-                  />
-                </label>
+              {selectedAgency && selectedAgencyTechnician && serviceDate && (
+                <div className="client-availability-section">
+                  <label>Available appointment times</label>
+
+                  {agencyTechnicianAvailabilityLoading ? (
+                    <p>Checking appointment times...</p>
+                  ) : agencyTechnicianAvailabilityError ? (
+                    <div className="client-error">
+                      {agencyTechnicianAvailabilityError}
+                    </div>
+                  ) : agencyAvailableTimeSlots.length === 0 ? (
+                    <p>No appointment times are available on this date.</p>
+                  ) : (
+                    <>
+                      <p>Select a 30-minute appointment start time:</p>
+
+                      <select
+                        value={serviceTime}
+                        onChange={(event) => {
+                          setServiceTime(event.target.value);
+                          setRequestError("");
+                        }}
+                        required
+                      >
+                        <option value="">Choose an available time</option>
+
+                        {agencyAvailableTimeSlots.map((time) => (
+                          <option key={time} value={time}>
+                            {formatTime(time)}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  )}
+                </div>
               )}
 
               {/* REQUEST FORM ACTIONS */}
@@ -2104,15 +2530,13 @@ function ClientDashboard() {
                   disabled={
                     submitting ||
                     availabilityLoading ||
-                    agencyAvailabilityLoading ||
                     !serviceDate ||
                     !serviceTime ||
+                    (selectedAgency && !selectedAgencyTechnician) ||
+                    (selectedAgency && agencyTechnicianAvailabilityLoading) ||
                     (selectedTechnician &&
                       technicianAvailability.length === 0) ||
-                    (selectedAgency &&
-                      (!selectedServiceCategory ||
-                        !agencyAvailability?.available ||
-                        !!agencyAvailabilityError))
+                    (selectedAgency && !selectedServiceCategory)
                   }
                 >
                   {submitting ? "Submitting..." : "Submit Service Request"}

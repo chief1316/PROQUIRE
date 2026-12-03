@@ -2,12 +2,9 @@ const express = require("express");
 
 const router = express.Router();
 
-const agencyTechnicianController =
-require("../controllers/agencyTechnicianController");
+const agencyTechnicianController = require("../controllers/agencyTechnicianController");
 
-const verifyToken =
-require("../middleware/authMiddleware");
-
+const verifyToken = require("../middleware/authMiddleware");
 
 /*
 |--------------------------------------------------------------------------
@@ -15,12 +12,7 @@ require("../middleware/authMiddleware");
 |--------------------------------------------------------------------------
 */
 
-router.post(
-    "/",
-    verifyToken,
-    agencyTechnicianController.createTechnician
-);
-
+router.post("/", verifyToken, agencyTechnicianController.createTechnician);
 
 /*
 |--------------------------------------------------------------------------
@@ -28,18 +20,35 @@ router.post(
 |--------------------------------------------------------------------------
 */
 
-router.get(
-    "/",
-    verifyToken,
-    agencyTechnicianController.getAgencyTechnicians
-);
+router.get("/", verifyToken, agencyTechnicianController.getAgencyTechnicians);
 
 // Check whether an agency has a technician in a selected category
 router.get(
-    "/:agencyId/availability",
-    agencyTechnicianController.checkAgencyCategoryAvailability
+  "/:agencyId/availability",
+  agencyTechnicianController.checkAgencyCategoryAvailability,
 );
 
+/*
+|--------------------------------------------------------------------------
+| Get Agency Specialisations
+|--------------------------------------------------------------------------
+*/
+
+router.get(
+  "/:agencyId/specialisations",
+  agencyTechnicianController.getAgencySpecialisations,
+);
+
+/*
+|--------------------------------------------------------------------------
+| Get Agency Technicians By Category
+|--------------------------------------------------------------------------
+*/
+
+router.get(
+  "/:agencyId/by-category/:categoryId",
+  agencyTechnicianController.getAgencyTechniciansByCategory,
+);
 
 /*
 |--------------------------------------------------------------------------
@@ -47,12 +56,7 @@ router.get(
 |--------------------------------------------------------------------------
 */
 
-router.get(
-    "/:id",
-    verifyToken,
-    agencyTechnicianController.getTechnicianById
-);
-
+router.get("/:id", verifyToken, agencyTechnicianController.getTechnicianById);
 
 /*
 |--------------------------------------------------------------------------
@@ -60,12 +64,7 @@ router.get(
 |--------------------------------------------------------------------------
 */
 
-router.put(
-    "/:id",
-    verifyToken,
-    agencyTechnicianController.updateTechnician
-);
-
+router.put("/:id", verifyToken, agencyTechnicianController.updateTechnician);
 
 /*
 |--------------------------------------------------------------------------
@@ -73,11 +72,6 @@ router.put(
 |--------------------------------------------------------------------------
 */
 
-router.delete(
-    "/:id",
-    verifyToken,
-    agencyTechnicianController.deleteTechnician
-);
-
+router.delete("/:id", verifyToken, agencyTechnicianController.deleteTechnician);
 
 module.exports = router;

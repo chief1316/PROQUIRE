@@ -400,3 +400,14 @@
     height: 46px;
   }
 }
+
+.agency-terms a {
+  color: #2563eb;
+  text-decoration: underline;
+  font-weight: 600;
+  transition: color 0.2s ease;
+}
+
+.agency-terms a:hover {
+  color: #1d4ed8;
+}

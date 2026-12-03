@@ -11,79 +11,61 @@ const agencyTechnicianModel = require("../models/agencyTechnicianModel");
 */
 
 const createTechnician = async (req, res) => {
+  try {
+    const {
+      full_name,
+      email,
+      phone,
+      password,
+      category_id,
+      location,
+      years_experience,
+      bio,
+    } = req.body;
 
-    try {
+    // Find logged-in agency
+    db.query(
+      "SELECT agency_id FROM agency_profiles WHERE user_id = ?",
+      [req.user.user_id],
+      async (err, agencyResult) => {
+        if (err) return res.status(500).json(err);
 
-        const {
-            full_name,
-            email,
-            phone,
-            password,
-            category_id,
-            location,
-            years_experience,
-            bio
-        } = req.body;
+        if (agencyResult.length === 0) {
+          return res.status(404).json({
+            message: "Agency profile not found.",
+          });
+        }
 
-        // Find logged-in agency
-        db.query(
-            "SELECT agency_id FROM agency_profiles WHERE user_id = ?",
-            [req.user.user_id],
-            async (err, agencyResult) => {
+        const hashedPassword = await bcrypt.hash(password, 10);
 
-                if (err)
-                    return res.status(500).json(err);
+        const technicianData = {
+          full_name,
+          email,
+          phone,
+          password: hashedPassword,
+          category_id,
+          location,
+          years_experience,
+          bio,
+          agency_id: agencyResult[0].agency_id,
+        };
 
-                if (agencyResult.length === 0) {
+        agencyTechnicianModel.createTechnician(
+          technicianData,
+          (err, result) => {
+            if (err) return res.status(500).json(err);
 
-                    return res.status(404).json({
-                        message: "Agency profile not found."
-                    });
-
-                }
-
-                const hashedPassword = await bcrypt.hash(password, 10);
-
-                const technicianData = {
-
-                    full_name,
-                    email,
-                    phone,
-                    password: hashedPassword,
-                    category_id,
-                    location,
-                    years_experience,
-                    bio,
-                    agency_id: agencyResult[0].agency_id
-
-                };
-
-                agencyTechnicianModel.createTechnician(
-                    technicianData,
-                    (err, result) => {
-
-                        if (err)
-                            return res.status(500).json(err);
-
-                        res.status(201).json({
-                            message: "Technician created successfully.",
-                            technician_id: result.insertId
-                        });
-
-                    }
-                );
-
-            }
+            res.status(201).json({
+              message: "Technician created successfully.",
+              technician_id: result.insertId,
+            });
+          },
         );
-
-    }
-
-    catch (error) {
-
-        res.status(500).json(error);
-
-    }
-
+      },
+    );
+  } catch (error) {
+    res.status(500).json(error);
+  }
 };
 
 /*
@@ -93,55 +75,47 @@ const createTechnician = async (req, res) => {
 */
 
 const getAgencyTechnicians = (req, res) => {
+  console.log("===== CONTROLLER HIT =====");
 
-    console.log("===== CONTROLLER HIT =====");
+  console.log("JWT USER:");
+  console.log(req.user);
 
-    console.log("JWT USER:");
-    console.log(req.user);
+  console.log("================================");
+  console.log("INSIDE getAgencyTechnicians");
+  console.log("req.user:");
+  console.log(req.user);
 
-    console.log("================================");
-    console.log("INSIDE getAgencyTechnicians");
-    console.log("req.user:");
-    console.log(req.user);
+  console.log("Searching agency for user_id:");
+  console.log(req.user.user_id);
 
-    console.log("Searching agency for user_id:");
-    console.log(req.user.user_id);
+  db.query(
+    "SELECT agency_id FROM agency_profiles WHERE user_id = ?",
+    [req.user.user_id],
+    (err, agencyResult) => {
+      console.log("SQL Error:");
+      console.log(err);
 
-    db.query(
-        "SELECT agency_id FROM agency_profiles WHERE user_id = ?",
-        [req.user.user_id],
-        (err, agencyResult) => {
+      console.log("Agency Result:");
+      console.log(agencyResult);
 
-            console.log("SQL Error:");
-            console.log(err);
+      if (err) return res.status(500).json(err);
 
-            console.log("Agency Result:");
-            console.log(agencyResult);
+      if (agencyResult.length === 0) {
+        return res.status(404).json({
+          message: "Agency profile not found.",
+        });
+      }
 
-            if (err)
-                return res.status(500).json(err);
+      agencyTechnicianModel.getAgencyTechnicians(
+        agencyResult[0].agency_id,
+        (err, technicians) => {
+          if (err) return res.status(500).json(err);
 
-            if (agencyResult.length === 0) {
-                return res.status(404).json({
-                    message: "Agency profile not found."
-                });
-            }
-
-            agencyTechnicianModel.getAgencyTechnicians(
-                agencyResult[0].agency_id,
-                (err, technicians) => {
-
-                    if (err)
-                        return res.status(500).json(err);
-
-                    res.json(technicians);
-
-                }
-            );
-
-        }
-    );
-
+          res.json(technicians);
+        },
+      );
+    },
+  );
 };
 
 /*
@@ -151,64 +125,45 @@ const getAgencyTechnicians = (req, res) => {
 */
 
 const getTechnicianById = (req, res) => {
+  agencyTechnicianModel.getTechnicianById(req.params.id, (err, result) => {
+    if (err) return res.status(500).json(err);
 
-    agencyTechnicianModel.getTechnicianById(
-        req.params.id,
-        (err, result) => {
+    if (result.length === 0) {
+      return res.status(404).json({
+        message: "Technician not found.",
+      });
+    }
 
-            if (err)
-                return res.status(500).json(err);
+    db.query(
+      "SELECT agency_id FROM agency_profiles WHERE user_id = ?",
+      [req.user.user_id],
+      (err, agencyResult) => {
+        if (err) return res.status(500).json(err);
 
-            if (result.length === 0) {
-
-                return res.status(404).json({
-                    message: "Technician not found."
-                });
-
-            }
-
-            db.query(
-                "SELECT agency_id FROM agency_profiles WHERE user_id = ?",
-                [req.user.user_id],
-                (err, agencyResult) => {
-
-                    if (err)
-                        return res.status(500).json(err);
-
-                    if (
-                        result[0].agency_id !==
-                        agencyResult[0].agency_id
-                    ) {
-
-                        return res.status(403).json({
-                            message: "Access denied."
-                        });
-
-                    }
-
-                    res.json(result[0]);
-
-                }
-            );
-
+        if (result[0].agency_id !== agencyResult[0].agency_id) {
+          return res.status(403).json({
+            message: "Access denied.",
+          });
         }
+
+        res.json(result[0]);
+      },
     );
-
+  });
 };
-
 
 // Check whether an agency has a technician in a selected category
 const checkAgencyCategoryAvailability = (req, res) => {
-    const { agencyId } = req.params;
-    const { category_id } = req.query;
+  const { agencyId } = req.params;
+  const { category_id } = req.query;
 
-    if (!category_id) {
-        return res.status(400).json({
-            message: "Please select a service category."
-        });
-    }
+  if (!category_id) {
+    return res.status(400).json({
+      message: "Please select a service category.",
+    });
+  }
 
-    const sql = `
+  const sql = `
         SELECT COUNT(*) AS technician_count
         FROM technician_profiles
         WHERE agency_id = ?
@@ -216,27 +171,77 @@ const checkAgencyCategoryAvailability = (req, res) => {
         AND employment_type = 'Agency'
     `;
 
-    db.query(sql, [agencyId, category_id], (err, results) => {
-        if (err) {
-            console.error("Agency category availability error:", err);
+  db.query(sql, [agencyId, category_id], (err, results) => {
+    if (err) {
+      console.error("Agency category availability error:", err);
 
-            return res.status(500).json({
-                message: "Unable to check agency availability."
-            });
-        }
+      return res.status(500).json({
+        message: "Unable to check agency availability.",
+      });
+    }
 
-        const available = results[0].technician_count > 0;
+    const available = results[0].technician_count > 0;
 
-        return res.status(200).json({
-            available,
-            technician_count: results[0].technician_count,
-            message: available
-                ? "This agency has a technician in the selected category."
-                : "This agency does not currently have a technician in the selected category."
-        });
+    return res.status(200).json({
+      available,
+      technician_count: results[0].technician_count,
+      message: available
+        ? "This agency has a technician in the selected category."
+        : "This agency does not currently have a technician in the selected category.",
     });
+  });
 };
 
+/*
+|--------------------------------------------------------------------------
+| Get Agency Specialisations
+|--------------------------------------------------------------------------
+*/
+
+const getAgencySpecialisations = (req, res) => {
+  const { agencyId } = req.params;
+
+  agencyTechnicianModel.getAgencySpecialisations(
+    agencyId,
+    (err, specialisations) => {
+      if (err) {
+        console.error("Agency specialisations error:", err);
+
+        return res.status(500).json({
+          message: "Unable to load agency specialisations.",
+        });
+      }
+
+      return res.status(200).json(specialisations);
+    },
+  );
+};
+
+/*
+|--------------------------------------------------------------------------
+| Get Verified Agency Technicians By Category
+|--------------------------------------------------------------------------
+*/
+
+const getAgencyTechniciansByCategory = (req, res) => {
+  const { agencyId, categoryId } = req.params;
+
+  agencyTechnicianModel.getAgencyTechniciansByCategory(
+    agencyId,
+    categoryId,
+    (err, technicians) => {
+      if (err) {
+        console.error("Agency technicians by category error:", err);
+
+        return res.status(500).json({
+          message: "Unable to load technicians for this specialisation.",
+        });
+      }
+
+      return res.status(200).json(technicians);
+    },
+  );
+};
 
 /*
 |--------------------------------------------------------------------------
@@ -245,71 +250,48 @@ const checkAgencyCategoryAvailability = (req, res) => {
 */
 
 const updateTechnician = (req, res) => {
+  agencyTechnicianModel.getTechnicianById(req.params.id, (err, result) => {
+    if (err) return res.status(500).json(err);
 
-    agencyTechnicianModel.getTechnicianById(
-        req.params.id,
-        (err, result) => {
+    if (result.length === 0) {
+      return res.status(404).json({
+        message: "Technician not found.",
+      });
+    }
 
-            if (err)
-                return res.status(500).json(err);
+    db.query(
+      "SELECT agency_id FROM agency_profiles WHERE user_id = ?",
+      [req.user.user_id],
+      (err, agencyResult) => {
+        if (err) return res.status(500).json(err);
 
-            if (result.length === 0) {
-
-                return res.status(404).json({
-                    message: "Technician not found."
-                });
-
-            }
-
-            db.query(
-                "SELECT agency_id FROM agency_profiles WHERE user_id = ?",
-                [req.user.user_id],
-                (err, agencyResult) => {
-
-                    if (err)
-                        return res.status(500).json(err);
-
-                    if (
-                        result[0].agency_id !==
-                        agencyResult[0].agency_id
-                    ) {
-
-                        return res.status(403).json({
-                            message: "Access denied."
-                        });
-
-                    }
-
-                    const technicianData = {
-
-                        category_id: req.body.category_id,
-                        location: req.body.location,
-                        years_experience: req.body.years_experience,
-                        bio: req.body.bio
-
-                    };
-
-                    agencyTechnicianModel.updateTechnician(
-                        req.params.id,
-                        technicianData,
-                        (err) => {
-
-                            if (err)
-                                return res.status(500).json(err);
-
-                            res.json({
-                                message: "Technician updated successfully."
-                            });
-
-                        }
-                    );
-
-                }
-            );
-
+        if (result[0].agency_id !== agencyResult[0].agency_id) {
+          return res.status(403).json({
+            message: "Access denied.",
+          });
         }
-    );
 
+        const technicianData = {
+          category_id: req.body.category_id,
+          location: req.body.location,
+          years_experience: req.body.years_experience,
+          bio: req.body.bio,
+        };
+
+        agencyTechnicianModel.updateTechnician(
+          req.params.id,
+          technicianData,
+          (err) => {
+            if (err) return res.status(500).json(err);
+
+            res.json({
+              message: "Technician updated successfully.",
+            });
+          },
+        );
+      },
+    );
+  });
 };
 
 /*
@@ -319,68 +301,46 @@ const updateTechnician = (req, res) => {
 */
 
 const deleteTechnician = (req, res) => {
+  agencyTechnicianModel.getTechnicianById(req.params.id, (err, result) => {
+    if (err) return res.status(500).json(err);
 
-    agencyTechnicianModel.getTechnicianById(
-        req.params.id,
-        (err, result) => {
+    if (result.length === 0) {
+      return res.status(404).json({
+        message: "Technician not found.",
+      });
+    }
 
-            if (err)
-                return res.status(500).json(err);
+    db.query(
+      "SELECT agency_id FROM agency_profiles WHERE user_id = ?",
+      [req.user.user_id],
+      (err, agencyResult) => {
+        if (err) return res.status(500).json(err);
 
-            if (result.length === 0) {
-
-                return res.status(404).json({
-                    message: "Technician not found."
-                });
-
-            }
-
-            db.query(
-                "SELECT agency_id FROM agency_profiles WHERE user_id = ?",
-                [req.user.user_id],
-                (err, agencyResult) => {
-
-                    if (err)
-                        return res.status(500).json(err);
-
-                    if (
-                        result[0].agency_id !==
-                        agencyResult[0].agency_id
-                    ) {
-
-                        return res.status(403).json({
-                            message: "Access denied."
-                        });
-
-                    }
-
-                    agencyTechnicianModel.deleteTechnician(
-                        req.params.id,
-                        (err) => {
-
-                            if (err)
-                                return res.status(500).json(err);
-
-                            res.json({
-                                message: "Technician deleted successfully."
-                            });
-
-                        }
-                    );
-
-                }
-            );
-
+        if (result[0].agency_id !== agencyResult[0].agency_id) {
+          return res.status(403).json({
+            message: "Access denied.",
+          });
         }
-    );
 
+        agencyTechnicianModel.deleteTechnician(req.params.id, (err) => {
+          if (err) return res.status(500).json(err);
+
+          res.json({
+            message: "Technician deleted successfully.",
+          });
+        });
+      },
+    );
+  });
 };
 
 module.exports = {
-    createTechnician,
-    getAgencyTechnicians,
-    getTechnicianById,
-    updateTechnician,
-    deleteTechnician,
-    checkAgencyCategoryAvailability
+  createTechnician,
+  getAgencyTechnicians,
+  getTechnicianById,
+  getAgencySpecialisations,
+  getAgencyTechniciansByCategory,
+  updateTechnician,
+  deleteTechnician,
+  checkAgencyCategoryAvailability,
 };

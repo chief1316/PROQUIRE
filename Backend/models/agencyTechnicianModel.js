@@ -168,6 +168,62 @@ const getAgencyTechnicians = (agencyId, callback) => {
 
 /*
 |--------------------------------------------------------------------------
+| Get Agency Specialisations
+|--------------------------------------------------------------------------
+*/
+
+const getAgencySpecialisations = (agencyId, callback) => {
+  const sql = `
+    SELECT DISTINCT
+      c.category_id,
+      c.category_name
+    FROM technician_profiles tp
+    INNER JOIN categories c
+      ON tp.category_id = c.category_id
+    WHERE tp.agency_id = ?
+      AND tp.employment_type = 'Agency'
+      AND tp.is_verified = 1
+    ORDER BY c.category_name ASC
+  `;
+
+  db.query(sql, [agencyId], callback);
+};
+
+/*
+|--------------------------------------------------------------------------
+| Get Verified Agency Technicians By Category
+|--------------------------------------------------------------------------
+*/
+
+const getAgencyTechniciansByCategory = (agencyId, categoryId, callback) => {
+  const sql = `
+    SELECT
+      tp.technician_id,
+      tp.user_id,
+      u.full_name,
+      tp.category_id,
+      c.category_name,
+      tp.location,
+      tp.years_experience,
+      tp.bio,
+      tp.is_verified
+    FROM technician_profiles tp
+    INNER JOIN users u
+      ON tp.user_id = u.user_id
+    INNER JOIN categories c
+      ON tp.category_id = c.category_id
+    WHERE tp.agency_id = ?
+      AND tp.category_id = ?
+      AND tp.employment_type = 'Agency'
+      AND tp.is_verified = 1
+    ORDER BY u.full_name ASC
+  `;
+
+  db.query(sql, [agencyId, categoryId], callback);
+};
+
+/*
+|--------------------------------------------------------------------------
 | Get One Technician
 |--------------------------------------------------------------------------
 */
@@ -328,6 +384,8 @@ const deleteTechnician = (technicianId, callback) => {
 module.exports = {
   createTechnician,
   getAgencyTechnicians,
+  getAgencySpecialisations,
+  getAgencyTechniciansByCategory,
   getTechnicianById,
   updateTechnician,
   deleteTechnician,
